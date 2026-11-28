@@ -58,6 +58,7 @@ _GET = {
 }
 _POST = {
     "/api/commands/blackout",
+    "/api/commands/pause",
     "/api/commands/select-preset",
     "/api/commands/seek-episode",
     "/api/commands/face",

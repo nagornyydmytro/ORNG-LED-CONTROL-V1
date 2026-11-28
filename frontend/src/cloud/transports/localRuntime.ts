@@ -13,6 +13,12 @@ export function createLocalRuntimeTransport(): ControlTransport {
         client_command_id: createCommandId("blackout"),
       });
     },
+    async pause(enabled: boolean) {
+      await postCommand("pause", {
+        enabled,
+        client_command_id: createCommandId("pause"),
+      });
+    },
     async arm() {
       await postCommand("arm", { client_command_id: createCommandId("arm") });
     },

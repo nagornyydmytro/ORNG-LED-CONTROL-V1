@@ -88,6 +88,7 @@ ALLOWED = frozenset(
         "select_preset",
         "select_pad",
         "blackout",
+        "pause",
         "arm",
         "disarm",
         "strobe_press",
@@ -135,6 +136,7 @@ DESK_OPERATOR_COMMANDS = frozenset(
         "select_preset",
         "select_pad",
         "blackout",
+        "pause",
         "strobe_press",
         "strobe_release",
         "sweep_press",
@@ -529,6 +531,7 @@ class CloudDeviceAgent:
                 "uptime_s": venue.get("service_uptime_s"),
                 "armed": bool(state.output.armed),
                 "blackout": bool(state.engine.blackout),
+                "paused": bool(state.engine.paused),
                 "transport": state.output.transport,
                 "udp_active": bool(state.output.udp_active),
                 "current_scene_id": state.scene_id,
@@ -581,6 +584,7 @@ class CloudDeviceAgent:
                     "scene_sync",
                     "momentary_holds",
                     "blackout",
+                    "pause",
                     "app_update",
                     "diagnostics",
                     "restart_runtime",
@@ -734,6 +738,18 @@ class CloudDeviceAgent:
                 enabled = payload.get("on", True)
             try:
                 _state, replay = self.runtime.apply_blackout(
+                    bool(enabled),
+                    client_command_id=command_id or None,
+                )
+            except CommandConflictError as exc:
+                raise SceneSyncError(exc.code, str(exc)) from exc
+            return CloudOutcome(replay=replay)
+        if msg_type == "pause":
+            enabled = payload.get("enabled")
+            if enabled is None:
+                enabled = payload.get("on", True)
+            try:
+                _state, replay = self.runtime.apply_pause(
                     bool(enabled),
                     client_command_id=command_id or None,
                 )
@@ -1220,6 +1236,7 @@ class CloudDeviceAgent:
         bpm = getattr(self.runtime, "bpm", None)
         return {
             "blackout": bool(getattr(overlays, "blackout", False)),
+            "paused": bool(getattr(overlays, "paused", False)),
             "strobe_held": bool(getattr(overlays, "strobe_held", False)),
             "sweep_held": bool(getattr(overlays, "sweep_held", False)),
             "auto": bool(getattr(bpm, "enabled", False) and getattr(bpm, "scope", "") == "auto"),

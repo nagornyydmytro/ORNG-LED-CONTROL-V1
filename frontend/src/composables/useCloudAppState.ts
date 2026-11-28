@@ -111,6 +111,7 @@ function engineFromLive(live: CloudDeviceLiveState | null): EngineState | null {
     episode_count: live.episode_count ?? 0,
     cycle_duration_s: live.cycle_duration_s ?? 180,
     blackout: live.blackout,
+    paused: Boolean(live.paused),
     face_on: Boolean(live.face_on),
     face_brightness: live.face_brightness ?? 1,
     strobe_held: Boolean(live.strobe_held),
@@ -472,6 +473,26 @@ export function useCloudAppState(
 
   async function toggleBlackout() {
     await setBlackout(!(engine.value?.blackout ?? true));
+  }
+
+  async function setPause(enabled: boolean) {
+    const token = sessionToken();
+    const current = transport.value;
+    if (!current) {
+      noteError(new Error("Виконавця немає"));
+      throw new Error("Виконавця немає");
+    }
+    try {
+      await current.pause(enabled);
+    } catch (err) {
+      if (!still(token)) return;
+      noteError(err);
+      throw err;
+    }
+  }
+
+  async function togglePause() {
+    await setPause(!(engine.value?.paused ?? false));
   }
 
   async function setFace(enabled: boolean, brightness?: number) {
@@ -949,6 +970,8 @@ export function useCloudAppState(
     strobeRelease,
     setBlackout,
     toggleBlackout,
+    setPause,
+    togglePause,
     setFace,
     setMasterBrightness,
     sendHeadDesk,

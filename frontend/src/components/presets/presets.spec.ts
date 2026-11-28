@@ -145,6 +145,7 @@ describe("PresetsView editor", () => {
             })),
             setPreviewSpeed: vi.fn(),
             toggleBlackout: vi.fn(),
+            togglePause: vi.fn(),
             refreshRest: vi.fn(async () => undefined),
           },
         },

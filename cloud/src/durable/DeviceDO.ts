@@ -1417,6 +1417,7 @@ export class DeviceDO implements DurableObject {
     return JSON.stringify([
       payload.armed,
       payload.blackout,
+      payload.paused,
       payload.transport,
       payload.udp_active,
       payload.current_scene_id,

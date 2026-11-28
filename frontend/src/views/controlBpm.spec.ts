@@ -86,6 +86,7 @@ function mountDesk(
     strobePress: vi.fn(),
     strobeRelease: vi.fn(),
     toggleBlackout: vi.fn(async () => undefined),
+    togglePause: vi.fn(async () => undefined),
     setFace: vi.fn(async () => undefined),
     setPreviewSpeed: vi.fn(),
     setBpmSync: vi.fn(async () => true),

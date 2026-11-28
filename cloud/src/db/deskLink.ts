@@ -24,6 +24,7 @@ export type DeskSnapshot = {
   capabilities?: string[] | null;
   armed?: boolean | null;
   blackout?: boolean | null;
+  paused?: boolean | null;
   transport?: string | null;
   current_scene_id?: string | null;
   session?: string | null;

@@ -28,6 +28,7 @@ logger = logging.getLogger(__name__)
 BASELINE_EXECUTOR_COMMANDS = frozenset(
     {
         "blackout",
+        "pause",
         "select_preset",
         "select_pad",
         "strobe_press",
@@ -67,6 +68,7 @@ EXECUTOR_CAPABILITIES = BASELINE_EXECUTOR_COMMANDS | frozenset(
 _LEGACY_SHOW = BASELINE_EXECUTOR_COMMANDS - {"seek_episode"}
 _FLAG_COMMANDS = {
     "blackout": frozenset({"blackout"}),
+    "pause": frozenset({"pause"}),
     "momentary_holds": frozenset(
         {
             "strobe_press",
@@ -185,6 +187,7 @@ def _with_command_id(body: dict[str, Any], payload: dict[str, Any]) -> dict[str,
 
 _SHOW_ACTIONS = {
     "blackout",
+    "pause",
     "select_preset",
     "select_pad",
     "strobe_press",
@@ -222,6 +225,8 @@ def command_for_request(path: str, body: dict[str, Any]) -> tuple[str, dict[str,
         return ("close_session", {})
     if path == "/api/commands/blackout":
         return ("blackout", {"enabled": bool(body.get("enabled", True))})
+    if path == "/api/commands/pause":
+        return ("pause", {"enabled": bool(body.get("enabled", True))})
     if path == "/api/commands/select-preset":
         return ("select_preset", {"preset_id": body.get("preset_id")})
     if path == "/api/commands/seek-episode":

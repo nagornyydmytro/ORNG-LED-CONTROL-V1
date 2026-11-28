@@ -103,6 +103,7 @@ class EngineState(ApiModel):
     episode_count: int = 10
     cycle_duration_s: float = 180.0
     blackout: bool
+    paused: bool = False
     face_on: bool
     face_brightness: float
     strobe_held: bool
@@ -350,6 +351,12 @@ class StrobeCommand(ApiModel):
 
 
 class BlackoutCommand(ApiModel):
+    enabled: bool | None = None
+    client_command_id: str | None = None
+    source_id: str | None = None
+
+
+class PauseCommand(ApiModel):
     enabled: bool | None = None
     client_command_id: str | None = None
     source_id: str | None = None

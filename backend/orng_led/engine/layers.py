@@ -92,6 +92,8 @@ class OverlayState:
     face_brightness: float = 1.0
     master_brightness: float = 1.0
     blackout: bool = False
+    # Freeze the show clock on the current lit frame (not a blackout).
+    paused: bool = False
     # Quick live effects.
     drop_held: bool = False
     drop_started_at: float | None = None

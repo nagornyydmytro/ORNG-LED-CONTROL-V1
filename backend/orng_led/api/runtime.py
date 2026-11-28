@@ -773,6 +773,8 @@ class AppRuntime:
             else:
                 show_dt = wall
                 effect_rate_scale = max(0.0, float(self.preview_speed))
+        if self.engine.overlays.paused:
+            show_dt = 0.0
         self._ingest_musical_events(show_dt)
         engine_started = time.perf_counter()
         snapshot = self.engine.tick(
@@ -875,6 +877,7 @@ class AppRuntime:
                 episode_count=snap.episode_count,
                 cycle_duration_s=snap.cycle_duration_s,
                 blackout=snap.blackout,
+                paused=snap.paused,
                 face_on=snap.face_on,
                 face_brightness=self.engine.overlays.face_brightness,
                 strobe_held=snap.strobe_held,
@@ -2886,6 +2889,28 @@ class AppRuntime:
             self.engine.toggle_blackout()
         else:
             self.engine.set_blackout(enabled)
+        snap = self.engine.render_at(self.engine.clock.time(), dt_s=0.0)
+        self._last_engine_snap = snap
+        self._publish_frame(self._published_frame(snap))
+        self.sequence += 1
+        state = self.build_state(reuse=True)
+        self._remember(client_command_id, fingerprint)
+        return state, False
+
+    def apply_pause(
+        self,
+        enabled: bool | None = None,
+        *,
+        client_command_id: str | None = None,
+    ) -> tuple[AppStateResponse, bool]:
+        fingerprint = self._command_fingerprint("pause", enabled=enabled)
+        cached = self._idempotent(client_command_id, fingerprint)
+        if cached is not None:
+            return cached, True
+        if enabled is None:
+            self.engine.toggle_pause()
+        else:
+            self.engine.set_pause(enabled)
         snap = self.engine.render_at(self.engine.clock.time(), dt_s=0.0)
         self._last_engine_snap = snap
         self._publish_frame(self._published_frame(snap))

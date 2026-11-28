@@ -147,6 +147,7 @@ export async function handleDeviceRequest(request: Request, env: Env): Promise<R
           : null,
         armed: bool(beat.armed) ?? null,
         blackout: bool(beat.blackout) ?? null,
+        paused: bool(beat.paused) ?? null,
         transport: str(beat.transport) ?? null,
         current_scene_id: str(beat.current_scene_id) ?? null,
         session: str(effect.session) ?? null,

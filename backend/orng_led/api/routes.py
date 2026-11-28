@@ -20,6 +20,7 @@ from orng_led.api.schemas import (
     BeamCalibrationVisibleCommand,
     BlackoutCommand,
     BpmSyncCommand,
+    PauseCommand,
     NextLookCommand,
     ColorHitCommand,
     CommandAck,
@@ -696,6 +697,17 @@ def build_api_router() -> APIRouter:
     async def blackout(body: BlackoutCommand, request: Request) -> CommandAck:
         runtime = get_runtime(request)
         state, replay = runtime.apply_blackout(
+            body.enabled,
+            client_command_id=body.client_command_id,
+        )
+        if not replay:
+            await runtime.broadcast_state()
+        return CommandAck(state=state, idempotent_replay=replay)
+
+    @router.post("/commands/pause", response_model=CommandAck)
+    async def pause(body: PauseCommand, request: Request) -> CommandAck:
+        runtime = get_runtime(request)
+        state, replay = runtime.apply_pause(
             body.enabled,
             client_command_id=body.client_command_id,
         )

@@ -85,11 +85,13 @@ export function createCloudDeviceTransport(opts: {
     online: false,
     armed: false,
     blackout: true,
+    paused: false,
   };
   let lastStateAt: number | null = null;
   let shownPreview: PreviewStamp | null = null;
   let optimisticPreset: { id: string; at: number } | null = null;
   let optimisticBlackout: { value: boolean; at: number } | null = null;
+  let optimisticPause: { value: boolean; at: number } | null = null;
   let optimisticFace: { value: boolean; at: number } | null = null;
   let optimisticStrobe: { value: boolean; at: number } | null = null;
   let optimisticSweep: { value: boolean; at: number } | null = null;
@@ -118,11 +120,13 @@ export function createCloudDeviceTransport(opts: {
       // Never invent armed/blackout from partial online-only updates.
       armed: partial.armed !== undefined ? partial.armed : lastLive.armed,
       blackout: partial.blackout !== undefined ? partial.blackout : lastLive.blackout,
+      paused: partial.paused !== undefined ? partial.paused : lastLive.paused,
       online: partial.online !== undefined ? partial.online : lastLive.online,
     };
     if (
       partial.armed !== undefined ||
       partial.blackout !== undefined ||
+      partial.paused !== undefined ||
       partial.preset_id !== undefined
     ) {
       lastStateAt = Date.now();
@@ -381,6 +385,10 @@ export function createCloudDeviceTransport(opts: {
           : null;
     const blackoutHold = keepHold(optimisticBlackout, Boolean(payload.blackout));
     optimisticBlackout = blackoutHold.hold;
+    const pauseIncoming =
+      typeof payload.paused === "boolean" ? payload.paused : Boolean(lastLive.paused);
+    const pauseHold = keepHold(optimisticPause, pauseIncoming);
+    optimisticPause = pauseHold.hold;
     const faceIncoming = typeof payload.face_on === "boolean" ? payload.face_on : lastLive.face_on;
     const faceHold = keepHold(
       optimisticFace,
@@ -425,6 +433,7 @@ export function createCloudDeviceTransport(opts: {
       online: stored ? lastLive.online : payload.online === undefined ? true : Boolean(payload.online),
       armed: Boolean(payload.armed),
       blackout: blackoutHold.value,
+      paused: pauseHold.value,
       transport: payload.transport != null ? String(payload.transport) : null,
       current_scene_id:
         payload.current_scene_id != null ? String(payload.current_scene_id) : null,
@@ -942,6 +951,18 @@ export function createCloudDeviceTransport(opts: {
       } catch (err) {
         optimisticBlackout = null;
         emitLive({ blackout: previous });
+        throw err;
+      }
+    },
+    async pause(enabled) {
+      const previous = Boolean(lastLive.paused);
+      optimisticPause = { value: enabled, at: Date.now() };
+      emitLive({ paused: enabled });
+      try {
+        await wsCommand("pause", { enabled }, "applied");
+      } catch (err) {
+        optimisticPause = null;
+        emitLive({ paused: previous });
         throw err;
       }
     },

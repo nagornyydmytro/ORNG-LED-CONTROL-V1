@@ -5,6 +5,7 @@ export type SyncBadge = "dirty" | "synced" | "update" | "conflict" | "error" | "
 export interface ControlTransport {
   readonly kind: "local" | "cloud";
   blackout(enabled: boolean): Promise<void>;
+  pause(enabled: boolean): Promise<void>;
   arm(): Promise<void>;
   disarm(): Promise<void>;
   selectPreset(presetId: string): Promise<void>;
@@ -28,6 +29,7 @@ export interface CloudDeviceSummary {
   current_release_version: number | null;
   armed: boolean;
   blackout: boolean;
+  paused?: boolean;
   last_seen_at: string | null;
 }
 
@@ -35,6 +37,7 @@ export type CloudDeviceLiveState = {
   online: boolean;
   armed: boolean;
   blackout: boolean;
+  paused?: boolean;
   /** Admin WSS channel — independent of device online. */
   control_status?: "idle" | "connecting" | "open" | "reconnecting" | "closed";
   /** True when the last device snapshot is too old to treat as live. */

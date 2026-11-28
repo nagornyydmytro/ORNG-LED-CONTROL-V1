@@ -52,6 +52,7 @@ class EngineSnapshot:
     white_hit_active: bool
     master_brightness: float
     frame: list[int]
+    paused: bool = False
     drop_active: bool = False
     color_hit_active: bool = False
     sweep_active: bool = False
@@ -419,6 +420,13 @@ class Engine:
     def set_blackout(self, enabled: bool) -> None:
         self.overlays.blackout = enabled
 
+    def toggle_pause(self) -> bool:
+        self.overlays.paused = not self.overlays.paused
+        return self.overlays.paused
+
+    def set_pause(self, enabled: bool) -> None:
+        self.overlays.paused = bool(enabled)
+
     def _expire_overlays(self, now: float) -> None:
         if self.overlays.white_hit_until is not None and now >= self.overlays.white_hit_until:
             self.overlays.white_hit_until = None
@@ -646,6 +654,7 @@ class Engine:
             episode_count=episode_count,
             cycle_duration_s=cycle_len,
             blackout=self.overlays.blackout,
+            paused=self.overlays.paused,
             face_on=self.overlays.face_on,
             strobe_held=self.overlays.strobe_held,
             white_hit_active=white_hit_active,
@@ -706,13 +715,14 @@ class Engine:
         now = self.clock.advance(wall)
         # Editor hardware preview pauses the pad preset clock and advances its own.
         musical = self.musical_beats is not None and not self.editor_preview_active
+        show_step = 0.0 if self.overlays.paused else dt_s
         if self.editor_preview_active:
             t0 = self.editor_preview_elapsed_s
-            self.editor_preview_elapsed_s += dt_s
+            self.editor_preview_elapsed_s += show_step
             self._accumulate_phase_turns(t0, self.editor_preview_elapsed_s, scale=scale)
-        elif self.active_preset_id != NONE_PRESET_ID:
+        elif self.active_preset_id != NONE_PRESET_ID and show_step:
             t0 = self.preset_elapsed_s
-            self.preset_elapsed_s += dt_s
+            self.preset_elapsed_s += show_step
             # A musical cycle is beats/period. Do not also integrate that
             # phase from the tempo-scaled show step.
             self._accumulate_phase_turns(
@@ -720,7 +730,7 @@ class Engine:
             )
             if musical:
                 self._park_musical_effect()
-        return self.render_at(now, dt_s=dt_s, wall_dt_s=wall)
+        return self.render_at(now, dt_s=show_step, wall_dt_s=wall)
 
     def frame_at_preset_time(self, preset_time_s: float) -> list[int]:
         """Pure helper: same preset time ⇒ same base+layers frame (no beam step)."""

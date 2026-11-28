@@ -4,6 +4,7 @@ import { useRoute } from "vue-router";
 import BlackoutButton from "../components/control/BlackoutButton.vue";
 import BpmModePicker from "../components/control/BpmModePicker.vue";
 import LiveFxPanel from "../components/control/LiveFxPanel.vue";
+import PauseButton from "../components/control/PauseButton.vue";
 import PresetPad from "../components/control/PresetPad.vue";
 import StageSimulator from "../components/simulator/StageSimulator.vue";
 import { fetchStageLayout } from "../api/client";
@@ -38,6 +39,7 @@ const {
   strobePress,
   strobeRelease,
   toggleBlackout,
+  togglePause,
   setFace,
   setPreviewSpeed,
   setMasterBrightness,
@@ -215,6 +217,7 @@ const frameNote = computed(() => {
 const presetHold = ref<string | null>(null);
 const stageOpen = ref(window.matchMedia("(min-width: 861px)").matches);
 const blackoutHold = ref<boolean | null>(null);
+const pauseHold = ref<boolean | null>(null);
 const episodeHold = ref<number | null>(null);
 const faceHold = ref<boolean | null>(null);
 let holdTicket = 0;
@@ -224,6 +227,7 @@ function clearOptimistic() {
   presetHold.value = null;
   episodeHold.value = null;
   blackoutHold.value = null;
+  pauseHold.value = null;
   faceHold.value = null;
 }
 
@@ -263,6 +267,7 @@ const sweepUi = ref<boolean | null>(null);
 const sweepVUi = ref<boolean | null>(null);
 const shownPreset = computed(() => presetHold.value ?? engine.value?.preset_id ?? null);
 const blackoutShown = computed(() => blackoutHold.value ?? Boolean(engine.value?.blackout));
+const pauseShown = computed(() => pauseHold.value ?? Boolean(engine.value?.paused));
 const episodeShown = computed(() => episodeHold.value ?? engine.value?.episode_index ?? 0);
 const faceShown = computed(() => faceHold.value ?? Boolean(engine.value?.face_on));
 const strobeShown = computed(() => strobeUi.value ?? Boolean(engine.value?.strobe_held));
@@ -279,6 +284,12 @@ watch(
   () => engine.value?.blackout,
   (value) => {
     if (blackoutHold.value !== null && value === blackoutHold.value) blackoutHold.value = null;
+  },
+);
+watch(
+  () => engine.value?.paused,
+  (value) => {
+    if (pauseHold.value !== null && value === pauseHold.value) pauseHold.value = null;
   },
 );
 watch(
@@ -316,6 +327,15 @@ function onBlackout() {
   const mine = beginHold();
   blackoutHold.value = next;
   void Promise.resolve(toggleBlackout())
+    .finally(() => finishHold(mine))
+    .catch(() => undefined);
+}
+
+function onPause() {
+  const next = !pauseShown.value;
+  const mine = beginHold();
+  pauseHold.value = next;
+  void Promise.resolve(togglePause())
     .finally(() => finishHold(mine))
     .catch(() => undefined);
 }
@@ -484,10 +504,18 @@ watch(
   (time) => {
     if (!cloudScene || autoDesk.value || catalog.loading.value) return;
     if (typeof time !== "number") return;
-    if (catalog.follow(time, true)) return;
+    // While paused, hold the catalog frame; do not free-run past the venue clock.
+    if (catalog.follow(time, !pauseShown.value)) return;
     void syncCatalogPreview();
   },
 );
+
+watch(pauseShown, (paused) => {
+  if (!cloudScene || !catalogPicture.value) return;
+  const time = engine.value?.preset_time_s;
+  if (typeof time !== "number") return;
+  catalog.follow(time, !paused);
+});
 
 function toggleBpm() {
   void setBpmSync({ enabled: !bpmOn.value });
@@ -618,11 +646,18 @@ function goNextEpisode() {
       </div>
 
       <aside class="control-grid__side">
-        <BlackoutButton
-          :active="blackoutShown"
-          :disabled="offline"
-          @toggle="onBlackout"
-        />
+        <div class="desk-kill-row">
+          <BlackoutButton
+            :active="blackoutShown"
+            :disabled="offline"
+            @toggle="onBlackout"
+          />
+          <PauseButton
+            :active="pauseShown"
+            :disabled="offline"
+            @toggle="onPause"
+          />
+        </div>
 
         <PresetPad
           :active-id="shownPreset"

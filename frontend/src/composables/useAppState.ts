@@ -379,6 +379,14 @@ export function useAppState(toasts: ToastApi) {
     await dispatchPad(BUTTON_BLACKOUT);
   }
 
+  async function setPause(enabled: boolean) {
+    await runCommand("pause", { enabled });
+  }
+
+  async function togglePause() {
+    await setPause(!(state.value?.engine.paused ?? false));
+  }
+
   async function setFace(enabled: boolean, brightness?: number) {
     if (brightness !== undefined) {
       await runCommand("face", { enabled, brightness });
@@ -676,6 +684,8 @@ export function useAppState(toasts: ToastApi) {
     strobeRelease,
     setBlackout,
     toggleBlackout,
+    setPause,
+    togglePause,
     setFace,
     setMasterBrightness,
     sendHeadDesk,

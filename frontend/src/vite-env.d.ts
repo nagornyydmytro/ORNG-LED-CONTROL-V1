@@ -47,6 +47,7 @@ export interface EngineState {
   episode_count: number;
   cycle_duration_s: number;
   blackout: boolean;
+  paused?: boolean;
   face_on: boolean;
   face_brightness: number;
   strobe_held: boolean;

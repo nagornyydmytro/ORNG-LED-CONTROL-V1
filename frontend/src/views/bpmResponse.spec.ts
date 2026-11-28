@@ -488,6 +488,7 @@ describe("cloud BPM command", () => {
         sentCloud.push(true);
       }),
       blackout: vi.fn(),
+      pause: vi.fn(),
       arm: vi.fn(),
       disarm: vi.fn(),
       selectPreset: vi.fn(),

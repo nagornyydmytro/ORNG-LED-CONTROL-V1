@@ -85,7 +85,8 @@ Real Durable Object + WebSocket e2e lives in `tests/workers/` via `@cloudflare/v
 ### Deploy (requires Cloudflare auth) — do not run from agents unless asked
 
 ```powershell
-npx wrangler whoami
+npm run cf:auth        # token check (see AGENTS.md "Cloudflare-авторизация")
+npm run cf:wrangler -- whoami
 # create real D1 + R2, replace database_id in wrangler.jsonc
 npm run db:migrate:remote
 npx wrangler deploy --dry-run   # validate bundle

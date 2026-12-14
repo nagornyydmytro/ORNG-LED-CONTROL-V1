@@ -33,3 +33,14 @@ Spawn-worker (`audio/tempo_worker.py`) и helper вне checkout (`tests/test_he
 Не коммитить секреты, `cloud/.dev.vars`, токен устройства, `config/runtime.yaml`, `config/instance.json`, `config/desk-role.json`, пакеты `dist-*`, `cloud/admin-dist`, записи площадки.
 
 Установленная Raspberry и облако не обновляются из этого дерева сами. Имя каталога и старый отчёт не доказывают, какая версия сейчас на свете.
+
+## Cloudflare-авторизация
+
+Облако ORNG живёт только в аккаунте `c8415eaa4895941ba681d8ba1fe2e88e`. Авторизация — Account API Token проекта, не OAuth-профиль Wrangler.
+
+- Токен лежит вне репозитория: `%LOCALAPPDATA%\ORNG-LED-CONTROL\cloudflare\api-token.dpapi` (DPAPI, только этот пользователь Windows). Для CI/автономного запуска — переменная `ORNG_CLOUDFLARE_API_TOKEN`. Глобальные `CLOUDFLARE_*` не ставить; профиль `second-project` и `--profile` не использовать.
+- Облачные команды Wrangler только через `scripts/cloudflare/cf-wrangler.ps1` (из `cloud/`: `npm run cf:wrangler -- <args>`, `deploy`, `db:migrate:remote`). Обёртка перед каждой удалённой операцией проверяет токен и что он видит только этот аккаунт; при несовпадении блокирует. `--account-id`/`--profile` запрещены. Токен попадает в окружение только дочернего процесса.
+- Диагностика: `npm run cf:auth` (`scripts/cloudflare/cf-doctor.ps1`). Задача планировщика «ORNG-LED-CONTROL Cloudflare auth doctor» (вход в систему + каждые 12 ч) сообщает владельцу только при `no_token`, `invalid`, `wrong_account` или близком истечении.
+- Замена токена — только владелец: `scripts/cloudflare/cf-set-token.ps1` (скрытый ввод). Токен не просить в чате, не печатать, не писать в логи и файлы.
+- Права токена (минимум): Account → Workers Scripts Edit, D1 Edit, Workers R2 Storage Edit, Account Settings Read. KV, Workers AI, Queues и cron-триггеры в коде не используются.
+- Это не разрешение на deploy: правила «Безопасные проверки» выше остаются в силе.

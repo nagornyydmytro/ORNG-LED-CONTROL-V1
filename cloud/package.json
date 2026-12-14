@@ -4,17 +4,19 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "wrangler dev",
-    "deploy": "wrangler deploy --profile second-project --env production",
-    "types": "wrangler types",
+    "dev": "powershell -NoProfile -ExecutionPolicy Bypass -File ../scripts/cloudflare/cf-wrangler.ps1 dev",
+    "deploy": "powershell -NoProfile -ExecutionPolicy Bypass -File ../scripts/cloudflare/cf-wrangler.ps1 deploy --env production",
+    "types": "powershell -NoProfile -ExecutionPolicy Bypass -File ../scripts/cloudflare/cf-wrangler.ps1 types",
+    "cf:auth": "powershell -NoProfile -ExecutionPolicy Bypass -File ../scripts/cloudflare/cf-doctor.ps1",
+    "cf:wrangler": "powershell -NoProfile -ExecutionPolicy Bypass -File ../scripts/cloudflare/cf-wrangler.ps1",
     "test": "vitest run --maxWorkers=1 --no-isolate",
     "test:unit": "vitest run --project unit",
     "test:workers": "vitest run --project workers --maxWorkers=1 --no-isolate",
     "test:watch": "vitest",
     "typecheck": "tsc --noEmit",
     "build:admin": "npm --prefix ../frontend run build:cloud",
-    "db:migrate:local": "wrangler d1 migrations apply orng-led-control --local",
-    "db:migrate:remote": "wrangler d1 migrations apply orng-led-control --remote"
+    "db:migrate:local": "powershell -NoProfile -ExecutionPolicy Bypass -File ../scripts/cloudflare/cf-wrangler.ps1 d1 migrations apply orng-led-control --local",
+    "db:migrate:remote": "powershell -NoProfile -ExecutionPolicy Bypass -File ../scripts/cloudflare/cf-wrangler.ps1 d1 migrations apply orng-led-control --remote"
   },
   "dependencies": {
     "yaml": "^2.9.1"

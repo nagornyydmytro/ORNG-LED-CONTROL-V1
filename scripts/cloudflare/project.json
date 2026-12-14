@@ -1,0 +1,14 @@
+{
+  "project": "ORNG-LED-CONTROL",
+  "accountId": "c8415eaa4895941ba681d8ba1fe2e88e",
+  "forbiddenAccountIds": ["a0ccabcaebdd05adca6a91cb7fddbfee", "9366784224389c6901b0082054a1e47a"],
+  "tokenEnvVar": "ORNG_CLOUDFLARE_API_TOKEN",
+  "storeDir": "ORNG-LED-CONTROL\\cloudflare",
+  "minDaysBeforeExpiryWarning": 14,
+  "requiredPermissions": [
+    "Account > Workers Scripts > Edit",
+    "Account > D1 > Edit",
+    "Account > Workers R2 Storage > Edit",
+    "Account > Account Settings > Read"
+  ]
+}

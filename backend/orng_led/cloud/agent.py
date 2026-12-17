@@ -89,6 +89,7 @@ ALLOWED = frozenset(
         "select_pad",
         "blackout",
         "pause",
+        "palette",
         "arm",
         "disarm",
         "strobe_press",
@@ -137,6 +138,7 @@ DESK_OPERATOR_COMMANDS = frozenset(
         "select_pad",
         "blackout",
         "pause",
+        "palette",
         "strobe_press",
         "strobe_release",
         "sweep_press",
@@ -532,6 +534,8 @@ class CloudDeviceAgent:
                 "armed": bool(state.output.armed),
                 "blackout": bool(state.engine.blackout),
                 "paused": bool(state.engine.paused),
+                "palette_on": bool(state.engine.palette_on),
+                "palette_hex": state.engine.palette_hex,
                 "transport": state.output.transport,
                 "udp_active": bool(state.output.udp_active),
                 "current_scene_id": state.scene_id,
@@ -585,6 +589,7 @@ class CloudDeviceAgent:
                     "momentary_holds",
                     "blackout",
                     "pause",
+                    "palette",
                     "app_update",
                     "diagnostics",
                     "restart_runtime",
@@ -753,6 +758,20 @@ class CloudDeviceAgent:
                     bool(enabled),
                     client_command_id=command_id or None,
                 )
+            except CommandConflictError as exc:
+                raise SceneSyncError(exc.code, str(exc)) from exc
+            return CloudOutcome(replay=replay)
+        if msg_type == "palette":
+            enabled = payload.get("enabled")
+            color = payload.get("color")
+            try:
+                _state, replay = self.runtime.apply_palette(
+                    None if enabled is None else bool(enabled),
+                    color if isinstance(color, str) else None,
+                    client_command_id=command_id or None,
+                )
+            except ValueError as exc:
+                raise SceneSyncError("invalid_payload", str(exc)) from exc
             except CommandConflictError as exc:
                 raise SceneSyncError(exc.code, str(exc)) from exc
             return CloudOutcome(replay=replay)

@@ -19,6 +19,12 @@ export function createLocalRuntimeTransport(): ControlTransport {
         client_command_id: createCommandId("pause"),
       });
     },
+    async palette(patch) {
+      await postCommand("palette", {
+        ...patch,
+        client_command_id: createCommandId("palette"),
+      });
+    },
     async arm() {
       await postCommand("arm", { client_command_id: createCommandId("arm") });
     },

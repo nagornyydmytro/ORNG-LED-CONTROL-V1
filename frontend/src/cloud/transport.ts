@@ -2,10 +2,14 @@
 
 export type SyncBadge = "dirty" | "synced" | "update" | "conflict" | "error" | "unknown" | "local";
 
+/** Palette mode: switch and/or colour (#rrggbb). A missing field stays as it is. */
+export type PalettePatch = { enabled?: boolean; color?: string };
+
 export interface ControlTransport {
   readonly kind: "local" | "cloud";
   blackout(enabled: boolean): Promise<void>;
   pause(enabled: boolean): Promise<void>;
+  palette(patch: PalettePatch): Promise<void>;
   arm(): Promise<void>;
   disarm(): Promise<void>;
   selectPreset(presetId: string): Promise<void>;
@@ -38,6 +42,8 @@ export type CloudDeviceLiveState = {
   armed: boolean;
   blackout: boolean;
   paused?: boolean;
+  palette_on?: boolean;
+  palette_hex?: string;
   /** Admin WSS channel — independent of device online. */
   control_status?: "idle" | "connecting" | "open" | "reconnecting" | "closed";
   /** True when the last device snapshot is too old to treat as live. */

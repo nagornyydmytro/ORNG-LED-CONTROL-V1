@@ -51,6 +51,7 @@ BASELINE_EXECUTOR_COMMANDS = frozenset(
 EXECUTOR_CAPABILITIES = BASELINE_EXECUTOR_COMMANDS | frozenset(
     {
         "seek_episode",
+        "palette",
         "release_source",
         "hold_keepalive",
         "auto_next_look",
@@ -69,6 +70,7 @@ _LEGACY_SHOW = BASELINE_EXECUTOR_COMMANDS - {"seek_episode"}
 _FLAG_COMMANDS = {
     "blackout": frozenset({"blackout"}),
     "pause": frozenset({"pause"}),
+    "palette": frozenset({"palette"}),
     "momentary_holds": frozenset(
         {
             "strobe_press",
@@ -188,6 +190,7 @@ def _with_command_id(body: dict[str, Any], payload: dict[str, Any]) -> dict[str,
 _SHOW_ACTIONS = {
     "blackout",
     "pause",
+    "palette",
     "select_preset",
     "select_pad",
     "strobe_press",
@@ -225,6 +228,11 @@ def command_for_request(path: str, body: dict[str, Any]) -> tuple[str, dict[str,
         return ("close_session", {})
     if path == "/api/commands/blackout":
         return ("blackout", {"enabled": bool(body.get("enabled", True))})
+    if path == "/api/commands/palette":
+        return (
+            "palette",
+            {key: body[key] for key in ("enabled", "color") if body.get(key) is not None},
+        )
     if path == "/api/commands/pause":
         return ("pause", {"enabled": bool(body.get("enabled", True))})
     if path == "/api/commands/select-preset":

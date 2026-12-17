@@ -58,11 +58,13 @@ const links = computed(() => {
     return [
       { to: "/", label: "Пульт", glyph: "◉" },
       { to: "/heads", label: "Головы", glyph: "◎" },
+      { to: "/palette", label: "Палитра", glyph: "◐" },
     ];
   }
   return [
     { to: "/", label: "Пульт", glyph: "◉" },
     { to: "/heads", label: "Головы", glyph: "◎" },
+    { to: "/palette", label: "Палитра", glyph: "◐" },
     { to: "/presets", label: "Пресети", glyph: "▤" },
     { to: "/setup", label: "Калібрування", glyph: "⚙" },
     { to: "/channels", label: "Канали", glyph: "⑂" },

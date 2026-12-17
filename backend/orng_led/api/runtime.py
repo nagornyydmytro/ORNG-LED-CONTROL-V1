@@ -878,6 +878,8 @@ class AppRuntime:
                 cycle_duration_s=snap.cycle_duration_s,
                 blackout=snap.blackout,
                 paused=snap.paused,
+                palette_on=snap.palette_on,
+                palette_hex=snap.palette_hex,
                 face_on=snap.face_on,
                 face_brightness=self.engine.overlays.face_brightness,
                 strobe_held=snap.strobe_held,
@@ -2911,6 +2913,30 @@ class AppRuntime:
             self.engine.toggle_pause()
         else:
             self.engine.set_pause(enabled)
+        snap = self.engine.render_at(self.engine.clock.time(), dt_s=0.0)
+        self._last_engine_snap = snap
+        self._publish_frame(self._published_frame(snap))
+        self.sequence += 1
+        state = self.build_state(reuse=True)
+        self._remember(client_command_id, fingerprint)
+        return state, False
+
+    def apply_palette(
+        self,
+        enabled: bool | None = None,
+        color: str | None = None,
+        *,
+        client_command_id: str | None = None,
+    ) -> tuple[AppStateResponse, bool]:
+        from orng_led.engine.palette_mode import normalize_hex
+
+        if color is not None and normalize_hex(color) is None:
+            raise ValueError("palette colour must be #rrggbb")
+        fingerprint = self._command_fingerprint("palette", enabled=enabled, color=color)
+        cached = self._idempotent(client_command_id, fingerprint)
+        if cached is not None:
+            return cached, True
+        self.engine.set_palette(enabled, color)
         snap = self.engine.render_at(self.engine.clock.time(), dt_s=0.0)
         self._last_engine_snap = snap
         self._publish_frame(self._published_frame(snap))

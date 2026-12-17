@@ -21,6 +21,7 @@ from orng_led.api.schemas import (
     BlackoutCommand,
     BpmSyncCommand,
     PauseCommand,
+    PaletteCommand,
     NextLookCommand,
     ColorHitCommand,
     CommandAck,
@@ -709,6 +710,18 @@ def build_api_router() -> APIRouter:
         runtime = get_runtime(request)
         state, replay = runtime.apply_pause(
             body.enabled,
+            client_command_id=body.client_command_id,
+        )
+        if not replay:
+            await runtime.broadcast_state()
+        return CommandAck(state=state, idempotent_replay=replay)
+
+    @router.post("/commands/palette", response_model=CommandAck)
+    async def palette(body: PaletteCommand, request: Request) -> CommandAck:
+        runtime = get_runtime(request)
+        state, replay = runtime.apply_palette(
+            body.enabled,
+            body.color,
             client_command_id=body.client_command_id,
         )
         if not replay:

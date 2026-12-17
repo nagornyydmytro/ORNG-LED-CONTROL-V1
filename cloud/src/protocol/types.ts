@@ -11,6 +11,7 @@ export const ALLOWED_COMMAND_TYPES = [
   "select_pad",
   "blackout",
   "pause",
+  "palette",
   "arm",
   "disarm",
   "strobe_press",
@@ -119,6 +120,8 @@ export interface HeartbeatEnvelope extends EnvelopeBase {
     armed?: boolean;
     blackout?: boolean;
     paused?: boolean;
+    palette_on?: boolean;
+    palette_hex?: string;
     transport?: string;
     udp_active?: boolean;
     current_scene_id?: string;

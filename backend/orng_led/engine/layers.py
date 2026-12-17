@@ -94,6 +94,9 @@ class OverlayState:
     blackout: bool = False
     # Freeze the show clock on the current lit frame (not a blackout).
     paused: bool = False
+    # Palette mode: the running look is painted in one chosen colour.
+    palette_on: bool = False
+    palette_hex: str = "#ff6b00"
     # Quick live effects.
     drop_held: bool = False
     drop_started_at: float | None = None

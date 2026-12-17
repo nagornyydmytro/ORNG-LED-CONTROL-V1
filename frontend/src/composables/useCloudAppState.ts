@@ -112,6 +112,8 @@ function engineFromLive(live: CloudDeviceLiveState | null): EngineState | null {
     cycle_duration_s: live.cycle_duration_s ?? 180,
     blackout: live.blackout,
     paused: Boolean(live.paused),
+    palette_on: Boolean(live.palette_on),
+    palette_hex: live.palette_hex ?? "#ff6b00",
     face_on: Boolean(live.face_on),
     face_brightness: live.face_brightness ?? 1,
     strobe_held: Boolean(live.strobe_held),
@@ -484,6 +486,22 @@ export function useCloudAppState(
     }
     try {
       await current.pause(enabled);
+    } catch (err) {
+      if (!still(token)) return;
+      noteError(err);
+      throw err;
+    }
+  }
+
+  async function setPalette(patch: { enabled?: boolean; color?: string }) {
+    const token = sessionToken();
+    const current = transport.value;
+    if (!current) {
+      noteError(new Error("Виконавця немає"));
+      throw new Error("Виконавця немає");
+    }
+    try {
+      await current.palette(patch);
     } catch (err) {
       if (!still(token)) return;
       noteError(err);
@@ -971,6 +989,7 @@ export function useCloudAppState(
     setBlackout,
     toggleBlackout,
     setPause,
+    setPalette,
     togglePause,
     setFace,
     setMasterBrightness,

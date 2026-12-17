@@ -48,6 +48,8 @@ export interface EngineState {
   cycle_duration_s: number;
   blackout: boolean;
   paused?: boolean;
+  palette_on?: boolean;
+  palette_hex?: string;
   face_on: boolean;
   face_brightness: number;
   strobe_held: boolean;

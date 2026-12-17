@@ -25,6 +25,8 @@ export type DeskSnapshot = {
   armed?: boolean | null;
   blackout?: boolean | null;
   paused?: boolean | null;
+  palette_on?: boolean | null;
+  palette_hex?: string | null;
   transport?: string | null;
   current_scene_id?: string | null;
   session?: string | null;

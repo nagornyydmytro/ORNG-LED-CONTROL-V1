@@ -1418,6 +1418,8 @@ export class DeviceDO implements DurableObject {
       payload.armed,
       payload.blackout,
       payload.paused,
+      payload.palette_on,
+      payload.palette_hex,
       payload.transport,
       payload.udp_active,
       payload.current_scene_id,

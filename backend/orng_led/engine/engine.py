@@ -34,6 +34,7 @@ from orng_led.engine.presets import (
     PresetProgram,
     cycle_position,
 )
+from orng_led.engine.palette_mode import hex_to_rgb, normalize_hex, recolor_stage
 from orng_led.engine.renderer import render_stage
 
 
@@ -53,6 +54,8 @@ class EngineSnapshot:
     master_brightness: float
     frame: list[int]
     paused: bool = False
+    palette_on: bool = False
+    palette_hex: str = "#ff6b00"
     drop_active: bool = False
     color_hit_active: bool = False
     sweep_active: bool = False
@@ -273,6 +276,9 @@ class Engine:
 
     def current_look_color(self) -> Rgbw:
         """Average semantic colour of the running preset look."""
+        if self.overlays.palette_on:
+            r, g, b = hex_to_rgb(self.overlays.palette_hex)
+            return Rgbw(r=r, g=g, b=b)
         base = self.active_preset.evaluate(self.preset_elapsed_s, self.show)
         reds: list[float] = []
         greens: list[float] = []
@@ -427,6 +433,16 @@ class Engine:
     def set_pause(self, enabled: bool) -> None:
         self.overlays.paused = bool(enabled)
 
+    def set_palette(self, enabled: bool | None = None, color: str | None = None) -> None:
+        """Palette mode on/off and its colour. None leaves a field as it is."""
+        if color is not None:
+            chosen = normalize_hex(color)
+            if chosen is None:
+                raise ValueError("palette colour must be #rrggbb")
+            self.overlays.palette_hex = chosen
+        if enabled is not None:
+            self.overlays.palette_on = bool(enabled)
+
     def _expire_overlays(self, now: float) -> None:
         if self.overlays.white_hit_until is not None and now >= self.overlays.white_hit_until:
             self.overlays.white_hit_until = None
@@ -563,6 +579,9 @@ class Engine:
                 **phase_kwargs,
             )
 
+        if self.overlays.palette_on and preview is None:
+            base = recolor_stage(base, hex_to_rgb(self.overlays.palette_hex))
+
         # Blackout still replaces the base so a lifted blackout does not depend
         # on a stale preview. compose_layers drops every live layer while the
         # flag is on, so strobe, sweep, hits and face cannot light the room.
@@ -655,6 +674,8 @@ class Engine:
             cycle_duration_s=cycle_len,
             blackout=self.overlays.blackout,
             paused=self.overlays.paused,
+            palette_on=self.overlays.palette_on,
+            palette_hex=self.overlays.palette_hex,
             face_on=self.overlays.face_on,
             strobe_held=self.overlays.strobe_held,
             white_hit_active=white_hit_active,

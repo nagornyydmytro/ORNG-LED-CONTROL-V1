@@ -92,6 +92,7 @@ export function createCloudDeviceTransport(opts: {
   let optimisticPreset: { id: string; at: number } | null = null;
   let optimisticBlackout: { value: boolean; at: number } | null = null;
   let optimisticPause: { value: boolean; at: number } | null = null;
+  let optimisticPalette: { on: boolean; hex: string; at: number } | null = null;
   let optimisticFace: { value: boolean; at: number } | null = null;
   let optimisticStrobe: { value: boolean; at: number } | null = null;
   let optimisticSweep: { value: boolean; at: number } | null = null;
@@ -121,6 +122,8 @@ export function createCloudDeviceTransport(opts: {
       armed: partial.armed !== undefined ? partial.armed : lastLive.armed,
       blackout: partial.blackout !== undefined ? partial.blackout : lastLive.blackout,
       paused: partial.paused !== undefined ? partial.paused : lastLive.paused,
+      palette_on: partial.palette_on !== undefined ? partial.palette_on : lastLive.palette_on,
+      palette_hex: partial.palette_hex !== undefined ? partial.palette_hex : lastLive.palette_hex,
       online: partial.online !== undefined ? partial.online : lastLive.online,
     };
     if (
@@ -389,6 +392,22 @@ export function createCloudDeviceTransport(opts: {
       typeof payload.paused === "boolean" ? payload.paused : Boolean(lastLive.paused);
     const pauseHold = keepHold(optimisticPause, pauseIncoming);
     optimisticPause = pauseHold.hold;
+    let paletteOn =
+      typeof payload.palette_on === "boolean" ? payload.palette_on : Boolean(lastLive.palette_on);
+    let paletteHex =
+      typeof payload.palette_hex === "string" ? payload.palette_hex : lastLive.palette_hex;
+    if (optimisticPalette) {
+      const held = optimisticPalette;
+      if (
+        (paletteOn === held.on && paletteHex === held.hex) ||
+        Date.now() - held.at > 8000
+      ) {
+        optimisticPalette = null;
+      } else {
+        paletteOn = held.on;
+        paletteHex = held.hex;
+      }
+    }
     const faceIncoming = typeof payload.face_on === "boolean" ? payload.face_on : lastLive.face_on;
     const faceHold = keepHold(
       optimisticFace,
@@ -434,6 +453,8 @@ export function createCloudDeviceTransport(opts: {
       armed: Boolean(payload.armed),
       blackout: blackoutHold.value,
       paused: pauseHold.value,
+      palette_on: paletteOn,
+      palette_hex: paletteHex,
       transport: payload.transport != null ? String(payload.transport) : null,
       current_scene_id:
         payload.current_scene_id != null ? String(payload.current_scene_id) : null,
@@ -963,6 +984,29 @@ export function createCloudDeviceTransport(opts: {
       } catch (err) {
         optimisticPause = null;
         emitLive({ paused: previous });
+        throw err;
+      }
+    },
+    async palette(patch) {
+      const previous = { on: Boolean(lastLive.palette_on), hex: lastLive.palette_hex ?? "#ff6b00" };
+      const next = {
+        on: patch.enabled ?? previous.on,
+        hex: patch.color ?? previous.hex,
+      };
+      optimisticPalette = { ...next, at: Date.now() };
+      emitLive({ palette_on: next.on, palette_hex: next.hex });
+      try {
+        await wsCommand(
+          "palette",
+          {
+            ...(patch.enabled !== undefined ? { enabled: patch.enabled } : {}),
+            ...(patch.color !== undefined ? { color: patch.color } : {}),
+          },
+          "applied",
+        );
+      } catch (err) {
+        optimisticPalette = null;
+        emitLive({ palette_on: previous.on, palette_hex: previous.hex });
         throw err;
       }
     },

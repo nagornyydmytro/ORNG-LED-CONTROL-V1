@@ -383,6 +383,10 @@ export function useAppState(toasts: ToastApi) {
     await runCommand("pause", { enabled });
   }
 
+  async function setPalette(patch: { enabled?: boolean; color?: string }) {
+    await runCommand("palette", patch);
+  }
+
   async function togglePause() {
     await setPause(!(state.value?.engine.paused ?? false));
   }
@@ -685,6 +689,7 @@ export function useAppState(toasts: ToastApi) {
     setBlackout,
     toggleBlackout,
     setPause,
+    setPalette,
     togglePause,
     setFace,
     setMasterBrightness,

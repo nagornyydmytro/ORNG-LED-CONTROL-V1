@@ -104,6 +104,8 @@ class EngineState(ApiModel):
     cycle_duration_s: float = 180.0
     blackout: bool
     paused: bool = False
+    palette_on: bool = False
+    palette_hex: str = "#ff6b00"
     face_on: bool
     face_brightness: float
     strobe_held: bool
@@ -358,6 +360,13 @@ class BlackoutCommand(ApiModel):
 
 class PauseCommand(ApiModel):
     enabled: bool | None = None
+    client_command_id: str | None = None
+    source_id: str | None = None
+
+
+class PaletteCommand(ApiModel):
+    enabled: bool | None = None
+    color: Annotated[str, Field(pattern=r"^#[0-9a-fA-F]{6}$")] | None = None
     client_command_id: str | None = None
     source_id: str | None = None
 

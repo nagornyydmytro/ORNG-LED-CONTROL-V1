@@ -98,15 +98,59 @@ def test_pan_tilt_stay_controllable_and_follow_the_session(tmp_path: Path) -> No
     assert _rgbw(a) == _rgbw(b) == (0, 0, 0, 0)
 
 
-def test_visible_beam_is_refused_on_this_profile_and_nothing_lights(tmp_path: Path) -> None:
-    """beam_13ch has no Master Dimmer / Shutter, so the visible test cannot be confirmed."""
+def test_unconfirmed_calibration_keeps_rgbw_and_strobe_zero(tmp_path: Path) -> None:
+    runtime, sock = _setup(tmp_path)
+    runtime.begin_beam_calibration_test(HEAD, confirmed=True)
+    runtime.tick(dt_s=0.05)
+    slots = _slots(runtime, _last(sock))
+    assert _rgbw(slots) == (0, 0, 0, 0) and slots["strobe_speed"] == 0
+    assert runtime.beam_calibration.visible_beam_confirmed is False
+
+
+def test_visible_beam_needs_explicit_confirmation(tmp_path: Path) -> None:
     runtime, sock = _setup(tmp_path)
     runtime.begin_beam_calibration_test(HEAD, confirmed=True)
     with pytest.raises(ValueError):
-        runtime.set_beam_calibration_visible(enabled=True, confirmed=True)
+        runtime.set_beam_calibration_visible(enabled=True, confirmed=False)
     runtime.tick(dt_s=0.05)
-    assert runtime.beam_calibration.visible_beam_confirmed is False
     assert _rgbw(_slots(runtime, _last(sock))) == (0, 0, 0, 0)
+
+
+def test_confirmed_visible_beam_is_rgbw_at_the_test_level_only(tmp_path: Path) -> None:
+    runtime, sock = _setup(tmp_path)
+    runtime.begin_beam_calibration_test(HEAD, confirmed=True)
+    runtime.set_beam_calibration_position(pan=0.6, tilt=0.4)
+    runtime.set_beam_calibration_visible(enabled=True, confirmed=True)
+    runtime.tick(dt_s=0.05)
+    frame = _last(sock)
+    slots = _slots(runtime, frame)
+    assert _rgbw(slots) == (VISIBLE,) * 4
+    assert slots["strobe_speed"] == 0 and slots["fixed"] == 255
+    # Other fixtures are exactly the live show frame.
+    live = runtime.engine.render_at(runtime.engine.clock.time(), dt_s=0.0).frame
+    mine = _head_range(runtime)
+    assert [i for i in range(512) if i not in mine and live[i] != frame[i]] == []
+    # pan/tilt still follow the session
+    runtime.set_beam_calibration_position(pan=0.1, tilt=0.9)
+    again = _slots(runtime, _last(sock))
+    assert (again["pan_coarse"], again["tilt_coarse"]) != (slots["pan_coarse"], slots["tilt_coarse"])
+    assert _rgbw(again) == (VISIBLE,) * 4
+
+
+def test_blackout_drops_the_confirmation_and_the_beam_never_returns(tmp_path: Path) -> None:
+    runtime, sock = _setup(tmp_path)
+    runtime.begin_beam_calibration_test(HEAD, confirmed=True)
+    runtime.set_beam_calibration_visible(enabled=True, confirmed=True)
+    assert _rgbw(_slots(runtime, _last(sock))) == (VISIBLE,) * 4
+    runtime.apply_blackout(True)
+    assert_lights_dark(runtime.show, _last(sock))
+    assert runtime.beam_calibration.visible_beam_confirmed is False
+    with pytest.raises(ValueError):  # cannot be confirmed under Blackout
+        runtime.set_beam_calibration_visible(enabled=True, confirmed=True)
+    runtime.apply_blackout(False)
+    runtime.tick(dt_s=0.05)
+    assert _rgbw(_slots(runtime, _last(sock))) == (0, 0, 0, 0)
+    assert runtime.beam_calibration.visible_beam_requested is False
 
 
 def test_blackout_and_lifting_it_never_light_the_calibrated_head(tmp_path: Path) -> None:

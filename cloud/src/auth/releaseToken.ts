@@ -19,6 +19,7 @@ const RELEASE_COMMANDS: ReadonlySet<string> = new Set([
   "stage_app_update",
   "apply_app_update",
   "cancel_staged_update",
+  "open_maintenance_window",
   "rollback_app_update",
 ]);
 

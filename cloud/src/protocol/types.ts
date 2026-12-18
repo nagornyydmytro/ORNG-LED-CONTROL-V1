@@ -39,6 +39,7 @@ export const ALLOWED_COMMAND_TYPES = [
   "stage_app_update",
   "apply_app_update",
   "cancel_staged_update",
+  "open_maintenance_window",
   "rollback_app_update",
   // Phase 4 operational (no reboot / shell / apt)
   "request_diagnostics",

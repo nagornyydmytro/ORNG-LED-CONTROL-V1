@@ -80,3 +80,26 @@ Until then: do not leave an apply pending while the operator works.
 
 **Package 579e0f2f5575** (kept locally, untracked): sha256 matches the manifest, signature verified with key
 prod-20261025-02, built from clean HEAD 579e0f2. Not published, not assigned, nothing sent to the device.
+
+## Maintenance window and calibration beam (implemented, local, not deployed)
+
+**Visible calibration beam.** `visible_beam_blockers` no longer demands Master Dimmer/Shutter for a head whose light is
+its RGBW channels (beam_13ch: dimmer FIXED 255, no shutter). The calibrated head's RGBW, dimmer and strobe_speed stay
+zero unless a visible beam is explicitly confirmed; then RGBW = `VISIBLE_BEAM_DIMMER`. Blackout blocks confirmation, drops it
+and lifting Blackout never restores it. Pan/tilt and all other fixtures follow session/show as before.
+Tests: `test_beam_calibration_real_profile.py` (real profile).
+
+**Maintenance window.** A venue device (always-armed policy) applies only with ALL of: an open window for exactly this
+version+build (and package hash when given), the window not expired (60 s..30 min, single use, replaced by a newer one),
+and the existing safe state (policy, Blackout, dark wire frame, no raw/calibration/scene swap); the output is then disarmed
+and held through apply, restart and rollback. Without a window the device answers
+`waiting_for_maintenance_window` and changes nothing, however long Blackout lasts. Rollback is a recovery and is not gated.
+New command `open_maintenance_window` (device agent, Worker allowlist, release-token allowlist; not in the desk-operator set).
+CLI: `orng_release.py release ... --open-window MINUTES` sends the window right before each apply; without the flag a
+venue device never installs. `force` stays refused for the token.
+Tests: `test_update_maintenance_window.py`, `test_release_cli.py`.
+**Deployment order matters:** the Worker (new command type) must be deployed and the new release installed once (the
+installed build 9e81f0d9dd6a has neither the window gate nor the command), which needs the owner's "обновляй".
+
+Backend run (.venv): 1160 pass, 18 fail: the 17 documented debts plus `test_musical_fragments::sparse_section` (order dependent, passes in
+its own file run, see debt doc). Cloud: tsc clean, 160 unit tests pass.

@@ -54,6 +54,7 @@ describe("app scopes + commands", () => {
       "stage_app_update",
       "apply_app_update",
       "cancel_staged_update",
+      "open_maintenance_window",
       "rollback_app_update",
     ]) {
       expect(isAllowedCommandType(t)).toBe(true);

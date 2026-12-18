@@ -612,6 +612,15 @@ class AppUpdateService:
                 record.command_id = command_id
             self._assert_apply_identity(record, version_wanted, build_wanted, hash_wanted)
 
+            if self._is_venue() and not force_unsafe and not self._window_allows(
+                version_wanted, build_wanted, hash_wanted
+            ):
+                # No transition and no side effect: the output stays exactly as it is.
+                return {
+                    "status": "waiting_for_maintenance_window",
+                    "message": "No open maintenance window for this release; nothing changed",
+                }
+
             armed = self._known_output_armed()
             # In-process simulation has no venue output. A live runtime whose
             # armed flag cannot be read must not look disarmed.
@@ -639,6 +648,7 @@ class AppUpdateService:
                 record.command_id = command_id
             self._assert_apply_identity(record, version_wanted, build_wanted, hash_wanted)
             transition(record, UpdateState.APPLYING, paths=self.paths, progress=0.9)
+            self._consume_window()  # one window, one update
             if armed is not None:
                 # APPLYING now holds the venue re-arm; close the small window
                 # in which the supervisor could have re-armed before it did.
@@ -962,6 +972,72 @@ class AppUpdateService:
         if isinstance(value, bool):
             return value
         return None
+
+    # --- maintenance window -------------------------------------------------
+    # A venue device updates only inside an explicit, short, per-release window.
+    # Blackout, however long, never authorises an update by itself.
+    WINDOW_MIN_S = 60
+    WINDOW_MAX_S = 1800
+
+    def _window_path(self) -> Path:
+        return self.paths.app_root / "maintenance-window.json"
+
+    def _is_venue(self) -> bool:
+        rt = self.runtime
+        if rt is None:
+            return False
+        try:
+            return bool(rt._venue_keep_output_armed())  # noqa: SLF001
+        except Exception:  # noqa: BLE001
+            return False
+
+    def open_maintenance_window(
+        self,
+        *,
+        version: str,
+        build_id: str,
+        content_sha256: str | None = None,
+        ttl_s: float = 900,
+        command_id: str | None = None,
+    ) -> dict[str, Any]:
+        version, build_id = str(version or "").strip(), str(build_id or "").strip()
+        if not version or not build_id:
+            raise AppUpdateError("identity_required", "a maintenance window names one release")
+        try:
+            ttl = float(ttl_s)
+        except (TypeError, ValueError):
+            raise AppUpdateError("bad_window", "ttl_s must be a number") from None
+        ttl = min(max(ttl, self.WINDOW_MIN_S), self.WINDOW_MAX_S)
+        opened = time.time()
+        doc = {
+            "version": version,
+            "build_id": build_id,
+            "content_sha256": (content_sha256 or "").strip().lower() or None,
+            "opened_at": opened,
+            "expires_at": opened + ttl,
+            "command_id": command_id,
+        }
+        with interprocess_update_lock(self.paths):
+            write_pointer_atomic(self._window_path(), doc)  # replaces any older window
+        return {"status": "window_open", "expires_at": doc["expires_at"], "ttl_s": ttl}
+
+    def _window_allows(self, version: str, build_id: str, content_sha256: str | None) -> bool:
+        doc = read_pointer(self._window_path())
+        if not isinstance(doc, dict):
+            return False
+        try:
+            if time.time() >= float(doc.get("expires_at") or 0):
+                self._window_path().unlink(missing_ok=True)  # stale: never reusable
+                return False
+        except (TypeError, ValueError):
+            return False
+        if doc.get("version") != version or doc.get("build_id") != build_id:
+            return False
+        bound = doc.get("content_sha256")
+        return not (bound and content_sha256 and bound != content_sha256)
+
+    def _consume_window(self) -> None:
+        self._window_path().unlink(missing_ok=True)
 
     def _venue_confirmed_dark(self) -> bool:
         """True only for a venue device that is armed yet provably dark and idle.

@@ -68,6 +68,7 @@ def _staged(paths):
 
 
 def _apply(svc: AppUpdateService, **kw):
+    svc.open_maintenance_window(version="0.2.0", build_id="build-b", ttl_s=600)
     return svc.apply(
         expected_version="0.2.0",
         expected_build_id="build-b",
@@ -172,12 +173,7 @@ def test_failed_health_rolls_back_and_apply_state_clears(managed, lit_probe) -> 
     _staged(paths)
     rt = _VenueRuntime()
     svc = AppUpdateService(rt)
-    result = svc.apply(
-        expected_version="0.2.0",
-        expected_build_id="build-b",
-        command_id="cmd-venue",
-        simulate=True,
-    )
+    result = _apply(svc)
     assert result["status"] != "waiting_for_safe_state"
     rolled = rollback_to_previous(paths, skip_process=True)
     assert rolled["status"] in {"applied", "rolled_back", "restarting", "healthy"}

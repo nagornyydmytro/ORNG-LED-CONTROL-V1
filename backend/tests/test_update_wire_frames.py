@@ -115,6 +115,7 @@ def test_apply_then_rollback_keep_every_frame_dark(
     svc = AppUpdateService(runtime)
     assert svc._venue_confirmed_dark() is True
     mark = len(sock.sent)
+    svc.open_maintenance_window(version="0.2.0", build_id="build-b", ttl_s=600)
     result = svc.apply(
         expected_version="0.2.0", expected_build_id="build-b",
         command_id="cmd-wire", simulate=True,

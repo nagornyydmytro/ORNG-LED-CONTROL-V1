@@ -89,8 +89,8 @@ def env(tmp_path, monkeypatch):
     monkeypatch.setattr(cli, "now", lambda: clock["t"])
     monkeypatch.setattr(cli, "sleep", lambda s: clock.__setitem__("t", clock["t"] + s))
 
-    def run(fake: Fake, wait_min: float = 5.0) -> int:
-        args = type("A", (), {"build": False, "package": str(pkg), "wait_min": wait_min})()
+    def run(fake: Fake, wait_min: float = 5.0, window: float = 0) -> int:
+        args = type("A", (), {"build": False, "package": str(pkg), "wait_min": wait_min, "open_window": window})()
         try:
             return cli.cmd_release(fake, args)
         except cli.ApiError as exc:
@@ -274,3 +274,37 @@ def test_rollback_requires_the_version_to_run(env, capsys, monkeypatch) -> None:
     stuck = Fake(digest, running=BUILD)
     stuck.install_on_apply = False
     assert cli.cmd_rollback(stuck, args) == 1
+
+
+def test_without_open_window_no_window_command_is_sent(env) -> None:
+    digest, run = env
+    fake = Fake(digest)
+    assert run(fake) == 0
+    assert "open_maintenance_window" not in fake.sent
+
+
+def test_open_window_precedes_each_apply_and_is_per_release(env) -> None:
+    digest, run = env
+    fake = Fake(digest)
+    sent_bodies: list[dict] = []
+    orig = fake.call
+
+    def call(method, path, body=None, *, raw=None):  # noqa: ANN001
+        if path.endswith("/command"):
+            sent_bodies.append(body)
+        return orig(method, path, body, raw=raw)
+
+    fake.call = call  # type: ignore[method-assign]
+    assert run(fake, window=10) == 0
+    assert fake.sent == ["stage_app_update", "open_maintenance_window", "apply_app_update"]
+    win = next(b for b in sent_bodies if b["type"] == "open_maintenance_window")["payload"]
+    assert (win["version"], win["build_id"], win["content_sha256"], win["ttl_s"]) == (
+        VERSION, BUILD, digest, 600)
+
+
+@pytest.mark.parametrize("verdict", [("failed", "bad_window"), ("accepted", None)])
+def test_unconfirmed_window_never_applies(env, verdict) -> None:
+    digest, run = env
+    fake = Fake(digest, {"open_maintenance_window": [verdict]})
+    assert run(fake, window=10) == 1
+    assert "apply_app_update" not in fake.sent

@@ -117,6 +117,7 @@ ALLOWED = frozenset(
         "stage_app_update",
         "apply_app_update",
         "cancel_staged_update",
+        "open_maintenance_window",
         "rollback_app_update",
         # Phase 4 operational (fixed allowlist — no shell/reboot/apt)
         "request_diagnostics",
@@ -834,6 +835,7 @@ class CloudDeviceAgent:
             "stage_app_update",
             "apply_app_update",
             "cancel_staged_update",
+            "open_maintenance_window",
             "rollback_app_update",
         }:
             return await self._dispatch_app_update(msg_type, payload, command_id=command_id)
@@ -1118,13 +1120,26 @@ class CloudDeviceAgent:
                     simulate=False,
                 )
                 status = str(result.get("status", ""))
-                if status in {"restarting", "waiting_for_safe_state"}:
+                if status in {
+                    "restarting",
+                    "waiting_for_safe_state",
+                    "waiting_for_maintenance_window",
+                }:
                     return "deferred"
                 if status not in {"applied", "rolled_back"}:
                     raise AppUpdateError(status or "apply_failed", status)
                 return None
             if msg_type == "cancel_staged_update":
                 svc.cancel_staged()
+                return None
+            if msg_type == "open_maintenance_window":
+                svc.open_maintenance_window(
+                    version=str(payload.get("version") or ""),
+                    build_id=str(payload.get("build_id") or ""),
+                    content_sha256=str(payload.get("content_sha256") or "") or None,
+                    ttl_s=payload.get("ttl_s") or 900,
+                    command_id=command_id or None,
+                )
                 return None
             if msg_type == "rollback_app_update":
                 # Production: helper owns pointer swap + process restart (like apply).

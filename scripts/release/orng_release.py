@@ -2,7 +2,7 @@
 """One command for the whole app-release cycle, with no browser and no password.
 
   python scripts/release/orng_release.py status
-  python scripts/release/orng_release.py release [--build | --package PATH] [--wait-min 15]
+  python scripts/release/orng_release.py release [--build | --package PATH] [--wait-min 15] [--open-window 15]
   python scripts/release/orng_release.py rollback --version V --build-id B
 
 Auth: the machine release token stored under Windows DPAPI
@@ -276,6 +276,15 @@ def cmd_release(api: Api, args: argparse.Namespace) -> int:
     device = None
     while now() < deadline:
         if now() - last_apply >= APPLY_RESEND_S:
+            if args.open_window:
+                # The owner's "update now": a short window for exactly this release.
+                w_outcome, _ = send_and_wait(api, dev_id, {
+                    "type": "open_maintenance_window",
+                    "payload": {"version": version, "build_id": build_id,
+                                "content_sha256": digest, "ttl_s": args.open_window * 60}}, 240)
+                if w_outcome != "applied":
+                    print("FAILED: the maintenance window was not confirmed; not applying.")
+                    return 1
             outcome, row = send_and_wait(api, dev_id, apply_body, 90)
             last_apply = now()
             if outcome == "failed" and row and row.get("error_code") in APPLY_FATAL:
@@ -298,8 +307,9 @@ def cmd_release(api: Api, args: argparse.Namespace) -> int:
         print("FAILED: the installed version could not be read before the deadline.")
         return 1
     print(
-        "update staged but not installed: the device is waiting for a safe state "
-        f"(armed={device.get('armed')}, blackout={device.get('blackout')}). Nothing was forced."
+        "update staged but not installed: the device is waiting for a maintenance window and "
+        f"a safe state (armed={device.get('armed')}, blackout={device.get('blackout')}). "
+        "Nothing was forced."
     )
     return 2
 
@@ -334,6 +344,11 @@ def main() -> int:
     group.add_argument("--package", help="use an already built and signed package")
     rel.add_argument("--out", default=str(REPO / "dist-app-release"))
     rel.add_argument("--wait-min", type=float, default=15)
+    rel.add_argument(
+        "--open-window", type=float, default=0, metavar="MINUTES",
+        help="open a maintenance window for exactly this release (1-30 min); without it a "
+             "venue device never installs",
+    )
     rb = sub.add_parser("rollback")
     rb.add_argument("--version", required=True)
     rb.add_argument("--build-id", required=True)

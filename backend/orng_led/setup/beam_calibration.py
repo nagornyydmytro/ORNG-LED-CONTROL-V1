@@ -77,10 +77,16 @@ def visible_beam_blockers(
         blockers.append("Blackout блокує видимий тестовий промінь")
     profile = show.profile_for(fixture)
     roles = {ch.role for ch in profile.channels}
-    if ChannelRole.DIMMER not in roles:
-        blockers.append("не призначено Master Dimmer")
-    if ChannelRole.SHUTTER not in roles and ChannelRole.STROBE not in roles:
-        blockers.append("не призначено Shutter Open")
+    has_rgbw = bool(
+        roles & {ChannelRole.RED, ChannelRole.GREEN, ChannelRole.BLUE, ChannelRole.WHITE}
+    )
+    # A head whose light is its RGBW channels (dimmer parked FIXED, no shutter, like
+    # beam_13ch) needs neither Master Dimmer nor Shutter: the beam is RGBW at the test level.
+    if not has_rgbw:
+        if ChannelRole.DIMMER not in roles:
+            blockers.append("не призначено Master Dimmer")
+        if ChannelRole.SHUTTER not in roles and ChannelRole.STROBE not in roles:
+            blockers.append("не призначено Shutter Open")
     has_color = bool(
         roles
         & {
@@ -161,14 +167,14 @@ def _darken_head_light(
     fixture: FixtureInstance,
     profile: FixtureProfile,
 ) -> None:
-    """Zero the light channels of one head: RGBW, a mapped dimmer, shutter closed.
+    """Zero the light channels of one head: RGBW, a mapped dimmer, strobe speed, shutter closed.
 
     FIXED channels (e.g. beam_13ch's dimmer parked at 255) and pan/tilt are left
     alone: on such a head the RGBW channels are what emit light.
     """
     roles = _role_map(profile)
     for role in (ChannelRole.RED, ChannelRole.GREEN, ChannelRole.BLUE, ChannelRole.WHITE,
-                 ChannelRole.DIMMER):
+                 ChannelRole.DIMMER, ChannelRole.STROBE_SPEED):
         for channel in roles.get(role, []):
             frame[global_channel(fixture.start_address, channel.local) - 1] = 0
     for channel in roles.get(ChannelRole.SHUTTER, []):

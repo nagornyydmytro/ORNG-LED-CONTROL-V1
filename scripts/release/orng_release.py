@@ -105,6 +105,22 @@ def raspberry(api: Api) -> dict:
     return live[0]
 
 
+def send_and_wait(api: Api, dev_id: str, body: dict, timeout_s: int) -> None:
+    """Queue a command and wait until the device acks it (applied or failed)."""
+    cid = api.call("POST", f"/admin/devices/{dev_id}/command", body).get("command_id")
+    deadline = time.time() + timeout_s
+    while time.time() < deadline:
+        time.sleep(10)
+        cmds = api.call("GET", f"/admin/devices/{dev_id}/commands")
+        cmds = cmds.get("commands", cmds)
+        row = next((c for c in cmds if c["command_id"] == cid), None)
+        if row and row["status"] not in ("accepted", "pending", "queued"):
+            if row["status"] != "applied":
+                print(f"{body['type']}: {row['status']} {row.get('error_code')}")
+            return
+    print(f"{body['type']}: no ack within {timeout_s}s")
+
+
 def build_package(out: Path) -> Path:
     keys = sorted(p for p in SIGNING_DIR.glob(f"{KEY_ID}.ed25519.*") if "public" not in p.name)
     if not keys:
@@ -166,9 +182,11 @@ def cmd_release(api: Api, args: argparse.Namespace) -> int:
         "desired_version": version, "desired_build_id": build_id,
         "channel": manifest["channel"], "track_latest": False, "auto_stage": True,
     })
-    api.call("POST", f"/admin/devices/{dev_id}/command", {
-        "type": "stage_app_update", "payload": {"version": version, "build_id": build_id}})
-    print("assigned and staging requested")
+    # A leftover staged candidate blocks a new stage (staged_candidate), so clear it first.
+    send_and_wait(api, dev_id, {"type": "cancel_staged_update", "payload": {}}, 90)
+    send_and_wait(api, dev_id, {
+        "type": "stage_app_update", "payload": {"version": version, "build_id": build_id}}, 240)
+    print("assigned and staged")
     apply_body = {"type": "apply_app_update", "payload": {
         "version": version, "build_id": build_id, "content_sha256": digest}}
     deadline = time.time() + args.wait_min * 60

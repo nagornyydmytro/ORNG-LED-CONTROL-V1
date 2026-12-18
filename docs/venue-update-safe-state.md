@@ -34,7 +34,7 @@ A stale staged candidate blocks a new stage (`staged_candidate`) and a replaced 
 | Production `/palette` (Playwright, 1280 px) | switch, 10 swatches, 2 strips, no overflow |
 | Second release 9e81f0d9dd6a via release token only, no force, no admin session | installed, blackout kept |
 | Rollback to 0bdb099e80e6 via release token | device ran 0bdb099e80e6, blackout kept |
-| Roll forward to 9e81f0d9dd6a via release token | see final line in the commit message / status |
+| Roll forward to 9e81f0d9dd6a via release token | installed, device runs 9e81f0d9dd6a, blackout kept |
 
 Open backend test failures (pre-existing, unchanged by this work): `test_staff_presets` / `test_atmosphere_presets`
 (YAML presets tuned on site differ from the code builder), `test_scenes` equivalence fixture, `test_preset_execution`,

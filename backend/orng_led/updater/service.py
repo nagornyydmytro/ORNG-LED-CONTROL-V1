@@ -1074,7 +1074,12 @@ class AppUpdateService:
         expected_build_id: str,
         expected_content_sha256: str | None,
     ) -> None:
-        if record.state != UpdateState.STAGED.value:
+        # A deferred apply leaves the record in WAITING_FOR_SAFE_STATE with the staged
+        # release intact; the next apply for the same release must be able to retry.
+        if record.state not in (
+            UpdateState.STAGED.value,
+            UpdateState.WAITING_FOR_SAFE_STATE.value,
+        ):
             raise AppUpdateError("not_staged", f"state is {record.state}")
         if (
             record.desired_version

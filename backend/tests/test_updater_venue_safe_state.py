@@ -179,3 +179,16 @@ def test_failed_health_rolls_back_and_apply_state_clears(managed, lit_probe) -> 
     assert rolled["status"] in {"applied", "rolled_back", "restarting", "healthy"}
     assert read_pointer(paths.current_pointer)["build_id"] == "build-a"
     assert rt.output.armed is False  # still dark and disarmed after rollback
+
+
+def test_deferred_apply_can_be_retried_and_then_installs(managed, lit_probe) -> None:
+    """A device that deferred an apply (show active) installs on the next apply once dark."""
+    paths = managed
+    _staged(paths)
+    rt = _VenueRuntime(blackout=False)
+    svc = AppUpdateService(rt)
+    assert _apply(svc)["status"] == "waiting_for_safe_state"
+    assert load_update_state(paths).state == UpdateState.WAITING_FOR_SAFE_STATE.value
+    rt.engine.blackout = True  # the operator is done
+    assert _apply(svc)["status"] != "waiting_for_safe_state"
+    assert read_pointer(paths.current_pointer)["build_id"] == "build-b"

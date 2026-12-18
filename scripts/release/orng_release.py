@@ -74,6 +74,7 @@ POLL_S = 15
 STAGE_ATTEMPTS = 2  # stage, then (after a confirmed cancel) stage once more
 LINK_ERRORS_MAX = 5  # consecutive unreadable polls before the link counts as lost
 APPLY_RESEND_S = 120
+RESTAGE_MAX = 6
 # Apply failures that no amount of waiting fixes. Anything else is treated as "not yet".
 APPLY_FATAL = {
     "assignment_replaced", "not_staged", "identity_mismatch", "hash_mismatch",
@@ -273,6 +274,7 @@ def cmd_release(api: Api, args: argparse.Namespace) -> int:
     deadline = now() + args.wait_min * 60
     last_apply = -APPLY_RESEND_S
     link_errors = 0
+    restages = 0
     device = None
     while now() < deadline:
         if now() - last_apply >= APPLY_RESEND_S:
@@ -287,6 +289,15 @@ def cmd_release(api: Api, args: argparse.Namespace) -> int:
                     return 1
             outcome, row = send_and_wait(api, dev_id, apply_body, 90)
             last_apply = now()
+            if outcome == "failed" and row and row.get("error_code") == "not_staged":
+                # A device on older code leaves the staged release in "waiting" after a
+                # deferred apply and refuses the retry: stage it again, then retry.
+                restages += 1
+                if restages > RESTAGE_MAX or not stage_release(api, dev_id, version, build_id):
+                    print("FAILED: the release could not be re-staged for another apply.")
+                    return 1
+                last_apply = -APPLY_RESEND_S
+                continue
             if outcome == "failed" and row and row.get("error_code") in APPLY_FATAL:
                 print(f"FAILED: device refused the apply ({row['error_code']}).")
                 return 1

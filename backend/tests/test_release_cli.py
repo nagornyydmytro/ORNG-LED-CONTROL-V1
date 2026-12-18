@@ -190,7 +190,7 @@ def test_cloud_hash_mismatch_aborts(env) -> None:
     assert fake.sent == []
 
 
-@pytest.mark.parametrize("code", ["assignment_replaced", "not_staged", "identity_mismatch"])
+@pytest.mark.parametrize("code", ["assignment_replaced", "identity_mismatch"])
 def test_fatal_apply_refusal_exits_nonzero(env, capsys, code) -> None:
     digest, run = env
     fake = Fake(digest, {"apply_app_update": [("failed", code)]})
@@ -308,3 +308,18 @@ def test_unconfirmed_window_never_applies(env, verdict) -> None:
     fake = Fake(digest, {"open_maintenance_window": [verdict]})
     assert run(fake, window=10) == 1
     assert "apply_app_update" not in fake.sent
+
+
+def test_not_staged_after_a_deferred_apply_restages_then_installs(env) -> None:
+    digest, run = env
+    fake = Fake(digest, {"apply_app_update": [("failed", "not_staged")]})
+    assert run(fake) == 0
+    assert fake.sent == [
+        "stage_app_update", "apply_app_update", "stage_app_update", "apply_app_update"]
+
+
+def test_restaging_is_bounded(env) -> None:
+    digest, run = env
+    fake = Fake(digest, {"apply_app_update": [("failed", "not_staged")] * 50})
+    assert run(fake, wait_min=60) == 1
+    assert fake.sent.count("stage_app_update") == cli.RESTAGE_MAX + 1

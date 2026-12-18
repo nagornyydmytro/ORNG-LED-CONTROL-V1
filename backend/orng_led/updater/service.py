@@ -620,7 +620,7 @@ class AppUpdateService:
                     "output_state_unknown",
                     "Output armed state is unknown; refusing blackout and apply",
                 )
-            if armed is True and not force_unsafe:
+            if armed is True and not force_unsafe and not self._venue_confirmed_dark():
                 transition(
                     record,
                     UpdateState.WAITING_FOR_SAFE_STATE,
@@ -639,6 +639,10 @@ class AppUpdateService:
                 record.command_id = command_id
             self._assert_apply_identity(record, version_wanted, build_wanted, hash_wanted)
             transition(record, UpdateState.APPLYING, paths=self.paths, progress=0.9)
+            if armed is not None:
+                # APPLYING now holds the venue re-arm; close the small window
+                # in which the supervisor could have re-armed before it did.
+                self._enter_safe_lighting(require_confirm=True)
 
             staged = Path(str(record.staged_path))
             try:
@@ -958,6 +962,34 @@ class AppUpdateService:
         if isinstance(value, bool):
             return value
         return None
+
+    def _venue_confirmed_dark(self) -> bool:
+        """True only for a venue device that is armed yet provably dark and idle.
+
+        The venue policy keeps the output armed under blackout, so ``armed`` alone
+        never means a show is running. Safe means ALL of: venue always-armed
+        policy, blackout on, every light channel of the outbound frame at zero,
+        and no calibration, raw test or scene swap in progress. Anything unread
+        or unexpected is NOT safe, so the apply keeps waiting.
+        """
+        rt = self.runtime
+        if rt is None:
+            return False
+        try:
+            if not rt._venue_keep_output_armed():  # noqa: SLF001
+                return False
+            if not bool(rt.engine.overlays.blackout):
+                return False
+            if rt.beam_calibration.active or rt.raw_tester.active:
+                return False
+            if getattr(rt, "scene_apply_in_progress", False):
+                return False
+            from orng_led.engine.show_whitelist import light_nonzero_channels
+
+            frame = rt._wire_frame()  # noqa: SLF001
+            return not light_nonzero_channels(rt.engine.show, frame)
+        except Exception:  # noqa: BLE001 — unknown posture is not safe
+            return False
 
     def _assert_apply_identity(
         self,

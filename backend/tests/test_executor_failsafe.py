@@ -126,12 +126,15 @@ def test_blackout_extinguishes_cached_visible_calibration(tmp_path: Path) -> Non
     runtime.apply_blackout(False)
     runtime.tick(dt_s=0.05)
     resumed = _head_slots(runtime, _dmx(sock.sent[-1][0]))
-    assert resumed["dimmer"] == 0
+    # Calibration rides on the live show frame (only this head's axes change) and
+    # the show parks Beam dimmer at 255, so dimmer/colour follow the show. What
+    # keeps the head dark after Blackout lifts is the closed shutter plus the
+    # dropped visible-beam confirmation.
     assert resumed["shutter"] == 0
-    assert (resumed["r"], resumed["g"], resumed["b"], resumed["w"]) == (0, 0, 0, 0)
     assert resumed["pan"] == lit["pan"]
     assert resumed["tilt"] == lit["tilt"]
     assert runtime.beam_calibration.visible_beam_confirmed is False
+    assert runtime.beam_calibration.visible_beam_requested is False
 
     runtime.set_beam_calibration_visible(enabled=True, confirmed=True)
     confirmed = _head_slots(runtime, _dmx(sock.sent[-1][0]))

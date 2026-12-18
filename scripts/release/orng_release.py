@@ -105,7 +105,7 @@ def raspberry(api: Api) -> dict:
     return live[0]
 
 
-def send_and_wait(api: Api, dev_id: str, body: dict, timeout_s: int) -> None:
+def send_and_wait(api: Api, dev_id: str, body: dict, timeout_s: int) -> dict | None:
     """Queue a command and wait until the device acks it (applied or failed)."""
     cid = api.call("POST", f"/admin/devices/{dev_id}/command", body).get("command_id")
     deadline = time.time() + timeout_s
@@ -117,8 +117,9 @@ def send_and_wait(api: Api, dev_id: str, body: dict, timeout_s: int) -> None:
         if row and row["status"] not in ("accepted", "pending", "queued"):
             if row["status"] != "applied":
                 print(f"{body['type']}: {row['status']} {row.get('error_code')}")
-            return
+            return row
     print(f"{body['type']}: no ack within {timeout_s}s")
+    return None
 
 
 def build_package(out: Path) -> Path:
@@ -182,10 +183,12 @@ def cmd_release(api: Api, args: argparse.Namespace) -> int:
         "desired_version": version, "desired_build_id": build_id,
         "channel": manifest["channel"], "track_latest": False, "auto_stage": True,
     })
-    # A leftover staged candidate blocks a new stage (staged_candidate), so clear it first.
-    send_and_wait(api, dev_id, {"type": "cancel_staged_update", "payload": {}}, 90)
-    send_and_wait(api, dev_id, {
-        "type": "stage_app_update", "payload": {"version": version, "build_id": build_id}}, 240)
+    stage = {"type": "stage_app_update", "payload": {"version": version, "build_id": build_id}}
+    row = send_and_wait(api, dev_id, stage, 240)
+    if row and row["status"] == "failed" and row.get("error_code") == "staged_candidate":
+        # A leftover staged candidate blocks a new stage: clear it only when needed.
+        send_and_wait(api, dev_id, {"type": "cancel_staged_update", "payload": {}}, 240)
+        send_and_wait(api, dev_id, stage, 240)
     print("assigned and staged")
     apply_body = {"type": "apply_app_update", "payload": {
         "version": version, "build_id": build_id, "content_sha256": digest}}

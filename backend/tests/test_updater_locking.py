@@ -56,7 +56,8 @@ def _worker_stage_ordered(
     flags = Path(flag_dir)
     if role == "A":
         os.environ["ORNG_UPDATE_LOCK_ACQUIRED_FLAG"] = str(flags / "A_acquired")
-        os.environ["ORNG_UPDATE_LOCK_HOLD_S"] = "0.4"
+        # Hold long enough that a slow Windows process spawn of B still lands inside it.
+        os.environ["ORNG_UPDATE_LOCK_HOLD_S"] = "3.0"
     else:
         deadline = time.monotonic() + 30.0
         while not (flags / "A_acquired").is_file():

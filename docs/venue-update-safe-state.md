@@ -61,3 +61,22 @@ candidate (`staged_candidate`) is cancelled, the cancel must be acked, then at m
 unacked or unreachable steps exit 1 and print no success; deferral exits 2; success exits 0 only after version, build id
 and online are read back. Covered by `backend/tests/test_release_cli.py` (22 scenarios). The 17 old failures are in
 `docs/technical-debt-backend-tests.md`.
+
+## Calibration visible beam and short blackout (2026-12-18, local review)
+
+**Visible-beam refusal on beam_13ch.** `visible_beam_blockers` requires a Master Dimmer role and a Shutter or Strobe
+role. These checks date from the first calibration commit (95e2232) and were not introduced by the recent work. The profile
+later moved to a fixed dimmer (6e8b7d9, cbb7f77), which made the check unsatisfiable for this head. So the refusal is old;
+the effect is that no visible calibration beam is possible on this head, so a calibrated head now always stays dark.
+Safe variant (not implemented, needs a decision): accept a head with RGBW roles and a FIXED dimmer, lighting only RGBW at
+`VISIBLE_BEAM_DIMMER`, keeping the explicit confirmation, the Blackout block and the drop-on-Blackout behaviour.
+
+**Short blackout and updates.** A device never retries an apply by itself: `waiting_for_safe_state` is only a record and
+the next evaluation happens when a new `apply_app_update` arrives. `orng_release.py` resends apply every 120 s, so with an
+apply pending, a blackout that happens to be on at the moment of a resend satisfies the safe-state test and the update
+starts. Blackout alone does not mean the operator has finished. Safe variant (not implemented): require blackout to have
+been continuously on for a minimum time on the device, or an explicit operator "update window" flag, before apply proceeds.
+Until then: do not leave an apply pending while the operator works.
+
+**Package 579e0f2f5575** (kept locally, untracked): sha256 matches the manifest, signature verified with key
+prod-20261025-02, built from clean HEAD 579e0f2. Not published, not assigned, nothing sent to the device.

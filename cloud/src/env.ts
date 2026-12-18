@@ -19,6 +19,8 @@ export interface Env {
   ADMIN_PASSWORD_HASH?: string;
   /** HMAC key for signed session cookies. */
   ADMIN_SESSION_SECRET?: string;
+  /** SHA-256 (hex) of the machine release token. Secret; see auth/releaseToken.ts. */
+  RELEASE_TOKEN_HASH?: string;
   /**
    * @deprecated Cloudflare Access removed — kept optional for old .dev.vars only.
    */

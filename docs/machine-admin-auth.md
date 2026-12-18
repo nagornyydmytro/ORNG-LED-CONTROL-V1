@@ -1,27 +1,44 @@
-# Machine authorization for releases (proposal, not implemented)
+# Machine authorization for releases
 
-## Why a human is needed today
-Admin API access is only a password login (`POST /admin/auth/login`) that issues a
-12 h session cookie plus a CSRF cookie. Device tokens cannot publish or assign
-app releases (`app:read_assigned` only, enforced by tests). There is no
-non-interactive admin credential, so an agent has nothing to use between sessions.
+Implemented 2026-12-18.
 
-## Proposal
-A separate, narrow release token instead of reusing the admin password:
-- New Worker secret `RELEASE_TOKEN_HASH` (SHA-256 of a random 256-bit token), checked in
-  constant time in `resolveAdminSession` only for an `Authorization: Bearer` header.
-- Scope allowlist, nothing else: `GET /admin/devices`, `GET /admin/devices/:id/live`,
-  `GET /admin/app/*`, `POST /admin/app/releases/publish`,
-  `POST /admin/installations/:id/app/assign|rollback`, and device commands
-  `stage_app_update`, `apply_app_update`, `rollback_app_update`, `check_app_update`.
-  No scenes, pairing, rotation, revoke, light commands or `arm`.
-- Bearer requests skip cookie/CSRF only, keep the origin and gateway checks, and write
-  the audit log with actor `release-token`.
-- Local storage: DPAPI-encrypted file under `%LOCALAPPDATA%\ORNG-LED-CONTROL\cloudflare\`
-  (same pattern as the Cloudflare token), set by an owner-run script with hidden input.
-- Rotation: replace the secret, re-run the script. Never in Git, logs or chat.
+## Why a human was needed
+Admin API access was only a password login (12 h signed session cookie + CSRF). Device
+tokens cannot publish or assign app releases. There was no non-interactive credential.
 
-## Needs the owner
-Writing the Worker secret is a production secret write (`wrangler secret put`), which
-this project requires to be requested explicitly. Implementation is a Worker change
-plus tests; it was not done here.
+## What exists now
+- `cloud/src/auth/releaseToken.ts`: a Bearer token checked against the Worker secret
+  `RELEASE_TOKEN_HASH` (SHA-256, constant-time compare). No cookie or CSRF needed.
+- Scope: read `/admin/devices*`, `/admin/app/releases`, `/admin/app/events`;
+  `POST /admin/app/releases/publish`; `POST /admin/installations/:id/app/assign|rollback`;
+  device commands `request_state`, `check|stage|apply|cancel|rollback` app update.
+  Everything else is 403 (scenes, pairing, rotation, revoke, audit, lights, arm/disarm).
+  `force` / `force_unsafe` in an update command is 403, so the token cannot skip the
+  device's own safe-state wait.
+- Audit actor is `release-token`.
+- Local storage: DPAPI file `%LOCALAPPDATA%\ORNG-LED-CONTROL\release\release-token.dpapi`
+  (current user only). Create or rotate: `scripts/release/release-token.ps1 -Rotate`
+  (sets the Worker secret first, then stores the token; the token is never printed).
+- CLI: `python scripts/release/orng_release.py status | release --build|--package P | rollback`.
+  Cloudflare rejects the default `Python-urllib` User-Agent (error 1010), so the CLI
+  sends `orng-release-cli/1.0`.
+
+## Known limit: the venue Raspberry never reports a safe state
+`disarm_output` on the venue Raspberry immediately re-arms under blackout
+(`runtime.py`, "BLACKOUT is the only light kill switch"), so `armed` stays true. A normal
+`apply_app_update` waits while armed, therefore it never starts on the venue device.
+The last successful install (2026-11-28, `venue-pause-force-apply`) used `force`. The
+release token cannot force, so the CLI exits 2 ("waiting for a safe state") and changes
+nothing. Resolving this needs a decision by the owner: either a one-off forced apply
+under confirmed blackout by an admin session, or a change to the device's safe-state
+rule (blackout confirmed counts as safe on the venue role).
+
+## Session cookies
+Admin sessions are signed cookies with no server-side revocation list. Logging out
+clears the browser copy only; invalidating every session needs a new
+`ADMIN_SESSION_SECRET`.
+
+## staged_* looks empty
+`staged_app_version` / `staged_build_id` are only broadcast from the WebSocket heartbeat.
+A device that links through the REST mailbox (as the venue Raspberry does) never fills
+them in the admin API, so an empty field does not mean the stage failed.

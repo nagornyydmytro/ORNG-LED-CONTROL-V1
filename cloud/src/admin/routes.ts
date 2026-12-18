@@ -1,5 +1,6 @@
 import { handleAdminLogin, handleAdminLogout, handleAdminMe } from "../auth/login";
 import { localBypassAllowed, requireCsrf, resolveAdminSession } from "../auth/session";
+import { RELEASE_ACTOR, authorizeReleaseToken, bearerToken } from "../auth/releaseToken";
 import { adminCorsHeaders, rejectBadOrigin } from "../auth/origin";
 import { listAudit, writeAudit } from "../db/audit";
 import { listCommands, logCommand } from "../db/commands";
@@ -111,7 +112,14 @@ export async function handleAdminRequest(request: Request, env: Env): Promise<Re
     return withCors(await handleAdminLogout(request, env), cors);
   }
 
-  const session = await resolveAdminSession(request, env);
+  const machine = bearerToken(request) !== null;
+  if (machine) {
+    const denied = await authorizeReleaseToken(request, env, path);
+    if (denied) return withCors(denied, cors);
+  }
+  const session = machine
+    ? ({ ok: true, identity: { username: RELEASE_ACTOR, email: RELEASE_ACTOR, sub: RELEASE_ACTOR } } as const)
+    : await resolveAdminSession(request, env);
   if (!session.ok) return withCors(session.response, cors);
   const actor = session.identity.email;
   void localBypassAllowed;
@@ -121,7 +129,8 @@ export async function handleAdminRequest(request: Request, env: Env): Promise<Re
   }
 
   // CSRF required in real sessions; local DEV bypass skips (same-origin tooling / unit tests).
-  if (!localBypassAllowed(env, request)) {
+  // A Bearer release token has no cookie to forge, so it carries no CSRF token.
+  if (!machine && !localBypassAllowed(env, request)) {
     const csrfFail = requireCsrf(request);
     if (csrfFail) return withCors(csrfFail, cors);
   }

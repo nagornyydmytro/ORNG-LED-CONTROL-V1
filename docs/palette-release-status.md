@@ -22,3 +22,15 @@ Pre-existing failures: preset YAML vs builder drift (`test_staff_presets`,
 `test_atmosphere_presets`, `test_scenes`, `test_preset_execution`), music
 fragment tests, `test_updater_locking` timing, `test_desk_preview`,
 `test_executor_failsafe`. Not touched: fixing them changes presets.
+
+## Update 2026-12-18 (second session)
+
+| Item | Status | Evidence |
+|---|---|---|
+| Release token (Worker, tests) | PASS | `cloud/tests/release-token.test.ts` (4); cloud unit 150 + workers 10 green; Worker version `748d1efd-47a7-4c99-9453-5abba41db0a5` |
+| Token on real infra | PASS | status 200, `/admin/app/releases` 200, wrong token 401, `/admin/audit` 403 |
+| Secret and local credential | PASS | `RELEASE_TOKEN_HASH` set (sha256 prefix `33c758f6`), token in DPAPI file |
+| One-command cycle | PASS (deferral) | `orng_release.py release --package …` published (idempotent), assigned, staged, apply requested; exit 2, nothing forced |
+| Install on Raspberry | BLOCKED | device runs `af563eb4a7af`; apply waits because venue `armed` stays true; `force` was refused by the safety check |
+| Version / services / config / rollback / palette on device | BLOCKED | need the install |
+| Admin session | PARTIAL | logged out and cookie files deleted; the signed cookie is not server-revocable and expires within 12 h |

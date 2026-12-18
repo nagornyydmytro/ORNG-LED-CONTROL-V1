@@ -1068,15 +1068,16 @@ class AppUpdateService:
                 raise AppUpdateError("no_runtime", "Safe lighting requires runtime")
             return
         errors: list[str] = []
+        # Blackout first: releasing holds publishes frames, and those must already be dark.
+        try:
+            rt.engine.set_blackout(True)
+        except Exception as exc:  # noqa: BLE001
+            errors.append(f"blackout:{exc}")
         try:
             if getattr(rt, "input_dispatcher", None) is not None:
                 rt.input_dispatcher.force_release_all()
         except Exception as exc:  # noqa: BLE001
             errors.append(f"release_holds:{exc}")
-        try:
-            rt.engine.set_blackout(True)
-        except Exception as exc:  # noqa: BLE001
-            errors.append(f"blackout:{exc}")
         try:
             rt.output._emit_zero_frames(count=3, raise_on_error=True)  # noqa: SLF001
         except Exception as exc:  # noqa: BLE001

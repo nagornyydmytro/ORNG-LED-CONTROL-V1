@@ -146,11 +146,35 @@ def render_calibration_frame(
                 tilt_enc.fine
             )  # type: ignore[union-attr]
 
+    # The calibrated head shows no light of its own accord, whatever the live show
+    # frame says. Only an explicitly confirmed visible beam (below) lights it.
+    _darken_head_light(frame, fixture, profile)
     if session.visible_beam_active and not visible_beam_blockers(show, fixture, blackout=blackout):
         _apply_min_visible_beam(frame, fixture, profile)
 
     session.frame = list(frame)
     return frame
+
+
+def _darken_head_light(
+    frame: list[int],
+    fixture: FixtureInstance,
+    profile: FixtureProfile,
+) -> None:
+    """Zero the light channels of one head: RGBW, a mapped dimmer, shutter closed.
+
+    FIXED channels (e.g. beam_13ch's dimmer parked at 255) and pan/tilt are left
+    alone: on such a head the RGBW channels are what emit light.
+    """
+    roles = _role_map(profile)
+    for role in (ChannelRole.RED, ChannelRole.GREEN, ChannelRole.BLUE, ChannelRole.WHITE,
+                 ChannelRole.DIMMER):
+        for channel in roles.get(role, []):
+            frame[global_channel(fixture.start_address, channel.local) - 1] = 0
+    for channel in roles.get(ChannelRole.SHUTTER, []):
+        frame[global_channel(fixture.start_address, channel.local) - 1] = _control_byte(
+            channel, "closed", 0
+        )
 
 
 def _apply_min_visible_beam(

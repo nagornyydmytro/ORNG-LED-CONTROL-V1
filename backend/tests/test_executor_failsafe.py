@@ -126,15 +126,9 @@ def test_blackout_extinguishes_cached_visible_calibration(tmp_path: Path) -> Non
     runtime.apply_blackout(False)
     runtime.tick(dt_s=0.05)
     resumed = _head_slots(runtime, _dmx(sock.sent[-1][0]))
-    # Once Blackout lifts, the calibration frame follows the live show on every
-    # channel except this head's pan/tilt, so dimmer and colour are the show's, not
-    # zero. This test maps a synthetic Shutter channel (the installed beam_13ch
-    # profile has none: its dimmer is fixed at 255 and light is the RGBW channels),
-    # so the shutter assertion below only proves the mapped channel stays closed here.
-    # What this test guarantees is that the visible-beam test does not resume,
-    # that pan/tilt hold, and (earlier in the test) that the wire is fully dark
-    # while Blackout is on.
+    assert resumed["dimmer"] == 0
     assert resumed["shutter"] == 0
+    assert (resumed["r"], resumed["g"], resumed["b"], resumed["w"]) == (0, 0, 0, 0)
     assert resumed["pan"] == lit["pan"]
     assert resumed["tilt"] == lit["tilt"]
     assert runtime.beam_calibration.visible_beam_confirmed is False

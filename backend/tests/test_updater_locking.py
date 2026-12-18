@@ -11,6 +11,7 @@ from pathlib import Path
 
 import pytest
 
+from orng_led.updater.lock import interprocess_update_lock
 from orng_led.updater.package import pack_app_directory
 from orng_led.updater.paths import ensure_managed_layout, read_pointer, write_pointer_atomic
 from orng_led.updater.service import AppUpdateService
@@ -66,6 +67,7 @@ def _worker_stage_ordered(
             time.sleep(0.02)
         os.environ.pop("ORNG_UPDATE_LOCK_HOLD_S", None)
         os.environ.pop("ORNG_UPDATE_LOCK_ACQUIRED_FLAG", None)
+    (flags / f"{role}_started").write_text("1", encoding="utf-8")
     t0 = time.monotonic()
     svc = AppUpdateService(None)
     result = asyncio.run(
@@ -161,45 +163,33 @@ def test_two_processes_stage(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) ->
     )
     flag_dir = tmp_path / "stage-flags"
     flag_dir.mkdir()
+    (flag_dir / "A_acquired").write_text("1", encoding="utf-8")  # the test holds the lock
+    monkeypatch.delenv("ORNG_UPDATE_LOCK_HOLD_S", raising=False)
     ctx = mp.get_context("spawn")
-    args_a = (
-        str(paths.app_root),
-        package,
-        manifest,
-        sig,
-        key_id,
-        "A",
-        str(flag_dir),
+    proc_b = ctx.Process(
+        target=_worker_stage_ordered,
+        args=(str(paths.app_root), package, manifest, sig, key_id, "B", str(flag_dir)),
     )
-    args_b = (
-        str(paths.app_root),
-        package,
-        manifest,
-        sig,
-        key_id,
-        "B",
-        str(flag_dir),
-    )
-    proc_a = ctx.Process(target=_worker_stage_ordered, args=args_a)
-    proc_b = ctx.Process(target=_worker_stage_ordered, args=args_b)
-    proc_a.start()
-    deadline = time.monotonic() + 30.0
-    while not (flag_dir / "A_acquired").is_file():
-        if time.monotonic() > deadline:
-            proc_a.terminate()
-            pytest.fail("process A never acquired the update lock")
-        time.sleep(0.02)
-    proc_b.start()
-    proc_a.join(timeout=60)
+    # No fixed hold time: this process is "A" and keeps the real lock until B has
+    # announced that it is about to stage, then releases it on its own schedule.
+    with interprocess_update_lock(paths):
+        proc_b.start()
+        deadline = time.monotonic() + 60.0
+        while not (flag_dir / "B_started").is_file():
+            if time.monotonic() > deadline:
+                proc_b.terminate()
+                pytest.fail("process B never reached the staging call")
+            time.sleep(0.02)
+        # B is now asking for the lock. It may only finish after we release it.
+        time.sleep(0.5)
+        assert not (flag_dir / "B_result.json").exists(), "B staged while A held the lock"
+        assert proc_b.is_alive()
+        released_at = time.monotonic()
     proc_b.join(timeout=60)
-    assert proc_a.exitcode == 0, "process A did not finish staging"
     assert proc_b.exitcode == 0, "process B did not finish staging"
-    result_a = json.loads((flag_dir / "A_result.json").read_text(encoding="utf-8"))
     result_b = json.loads((flag_dir / "B_result.json").read_text(encoding="utf-8"))
-    assert result_a["status"] == "staged"
     assert result_b["status"] == "staged"
-    assert result_b["t0"] < result_a["t1"], "B must start while A still holds the lock"
-    assert result_b["t1"] >= result_a["t1"], "B must finish after A released the lock"
+    assert result_b["t1"] >= released_at, "B must finish after A released the lock"
 
 
 def test_cancel_preserves_current(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

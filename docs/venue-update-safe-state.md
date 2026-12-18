@@ -43,8 +43,8 @@ and gives false failures): **1107 PASS, 17 FAIL, 1124 total.**
 
 | Class | Tests | Cause |
 |---|---|---|
-| Stale expectation, fixed | `test_executor_failsafe::test_blackout_extinguishes_cached_visible_calibration` | Not a safety defect. Calibration rides on the live show frame (only the head's axes change) and the show parks Beam dimmer at 255, so dimmer/colour follow the show after Blackout lifts. The head stays dark through the closed shutter (0) and the dropped visible-beam flags, which the test still asserts. |
-| Unstable, fixed | `test_updater_locking::test_two_processes_stage` | Lock hold of 0.4 s was shorter than a slow Windows process spawn of B on a loaded machine. Hold is now 3 s, the assertions are unchanged. |
+| Stale expectation, fixed | `test_executor_failsafe::test_blackout_extinguishes_cached_visible_calibration` | Calibration rides on the live show frame (only the head's pan/tilt change), so after Blackout lifts dimmer and colour are the show's. **Correction:** the installed `beam_13ch` profile has no Shutter channel and no Master Dimmer (channel 6 is fixed 255; light is the RGBW channels 8-11), so the earlier claim that a closed shutter keeps the head dark held only for the test's synthetic mapping. The wire is fully dark while Blackout is on (still asserted); after it lifts the head shows what the show says. The test now asserts only what is guaranteed: the visible-beam test does not resume and pan/tilt hold. Whether the head should stay dark after Blackout lifts during a calibration session is a design question, not changed here. |
+| Unstable, fixed | `test_updater_locking::test_two_processes_stage` | Lock hold of 0.4 s was shorter than a slow Windows process spawn of B on a loaded machine. Replaced by deterministic sync: the test process holds the real lock, process B signals that it reached the staging call, and the lock is released only then (no fixed delay decides the result; disabling the lock makes the test fail). |
 | Unstable under load, not changed | `test_tick_loop_delivery` x2, `test_musical_session` x2, `test_head_travel_frame` x2, `test_auto_strobe` worker, `test_linux_keyboard_hotplug`, `test_structure` corpus | Pass on a quiet machine or alone, fail when other processes load the CPU. No code cause found. |
 | Environment | `test_lan_desk` lifespan | Fails only in the global Python (websockets 13); passes in `.venv`. |
 | Order dependent | `test_musical_fragments` x4 | Pass in the full run, fail when run in a subset. Not investigated further. |
@@ -56,5 +56,8 @@ No real safety defect was found in the 17. Raspberry state after the updates, fr
 no last error, blackout kept. Service units and config files on the device were not inspected directly (no network
 access to it from here).
 
-`orng_release.py` now stages first and cancels a leftover candidate only after `staged_candidate`, so there is no
-blind wait for `cancel_staged_update` (a cancel is only acked on a device heartbeat, about every 2 minutes).
+`orng_release.py`: apply is sent only after the device acked a stage of the exact version/build; a leftover
+candidate (`staged_candidate`) is cancelled, the cancel must be acked, then at most one more stage. Failed, timed out,
+unacked or unreachable steps exit 1 and print no success; deferral exits 2; success exits 0 only after version, build id
+and online are read back. Covered by `backend/tests/test_release_cli.py` (22 scenarios). The 17 old failures are in
+`docs/technical-debt-backend-tests.md`.

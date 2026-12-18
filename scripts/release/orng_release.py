@@ -10,8 +10,8 @@ Auth: the machine release token stored under Windows DPAPI
 scripts/release/release-token.ps1). The token can only publish/assign/stage/apply
 and read state. It cannot force an update, so the device keeps its own safe-state wait.
 
-Exit codes: 0 installed and verified, 2 update accepted but the device is still
-waiting for a safe state (nothing was forced), 1 failure.
+Exit codes: 0 installed and verified (version and build id read back), 2 staged but the
+device is still waiting for a safe state (nothing was forced), 1 any failure.
 """
 
 from __future__ import annotations
@@ -58,6 +58,30 @@ def load_token() -> str:
     return out
 
 
+class ApiError(Exception):
+    """HTTP or network failure talking to the control plane."""
+
+    def __init__(self, message: str, code: int | None = None) -> None:
+        super().__init__(message)
+        self.code = code
+
+
+# Injectable for tests.
+sleep = time.sleep
+now = time.time
+
+POLL_S = 15
+STAGE_ATTEMPTS = 2  # stage, then (after a confirmed cancel) stage once more
+LINK_ERRORS_MAX = 5  # consecutive unreadable polls before the link counts as lost
+APPLY_RESEND_S = 120
+# Apply failures that no amount of waiting fixes. Anything else is treated as "not yet".
+APPLY_FATAL = {
+    "assignment_replaced", "not_staged", "identity_mismatch", "hash_mismatch",
+    "staged_missing", "bad_staged_path", "safe_lighting_failed", "no_runtime",
+    "identity_required",
+}
+
+
 class Api:
     def __init__(self) -> None:
         self.token = load_token()
@@ -78,7 +102,9 @@ class Api:
                 return json.loads(res.read() or b"{}")
         except urllib.error.HTTPError as exc:
             detail = exc.read().decode(errors="replace")[:300]
-            raise SystemExit(f"{method} {path} -> {exc.code}: {detail}") from None
+            raise ApiError(f"{method} {path} -> {exc.code}: {detail}", exc.code) from None
+        except (urllib.error.URLError, TimeoutError, ConnectionError, OSError, ValueError) as exc:
+            raise ApiError(f"{method} {path} unreachable: {exc}") from None
 
 
 def multipart(fields: dict[str, str], files: dict[str, tuple[str, bytes]]) -> tuple[bytes, str]:
@@ -101,25 +127,80 @@ def raspberry(api: Api) -> dict:
     devices = api.call("GET", "/admin/devices")["devices"]
     live = [d for d in devices if d["platform"] == "raspberry" and not d["revoked"]]
     if len(live) != 1:
-        sys.exit(f"expected exactly one active raspberry installation, found {len(live)}")
+        raise ApiError(f"expected exactly one active raspberry installation, found {len(live)}")
     return live[0]
 
 
-def send_and_wait(api: Api, dev_id: str, body: dict, timeout_s: int) -> dict | None:
-    """Queue a command and wait until the device acks it (applied or failed)."""
-    cid = api.call("POST", f"/admin/devices/{dev_id}/command", body).get("command_id")
-    deadline = time.time() + timeout_s
-    while time.time() < deadline:
-        time.sleep(10)
-        cmds = api.call("GET", f"/admin/devices/{dev_id}/commands")
+def send_and_wait(api: Api, dev_id: str, body: dict, timeout_s: float) -> tuple[str, dict | None]:
+    """Queue a command and wait for the device's verdict.
+
+    Returns ("applied" | "failed" | "timeout" | "link_lost", row). "timeout" means no
+    ACK in time; "link_lost" means the control plane stayed unreachable. Neither is
+    ever reported as success.
+    """
+    try:
+        cid = api.call("POST", f"/admin/devices/{dev_id}/command", body).get("command_id")
+    except ApiError as exc:
+        print(f"{body['type']}: not queued ({exc})")
+        return "link_lost", None
+    if not cid:
+        print(f"{body['type']}: control plane returned no command id")
+        return "failed", None
+    deadline = now() + timeout_s
+    errors = 0
+    while now() < deadline:
+        sleep(10)
+        try:
+            cmds = api.call("GET", f"/admin/devices/{dev_id}/commands")
+            errors = 0
+        except ApiError:
+            errors += 1
+            if errors >= LINK_ERRORS_MAX:
+                print(f"{body['type']}: control plane unreachable")
+                return "link_lost", None
+            continue
         cmds = cmds.get("commands", cmds)
-        row = next((c for c in cmds if c["command_id"] == cid), None)
-        if row and row["status"] not in ("accepted", "pending", "queued"):
-            if row["status"] != "applied":
-                print(f"{body['type']}: {row['status']} {row.get('error_code')}")
-            return row
-    print(f"{body['type']}: no ack within {timeout_s}s")
-    return None
+        row = next((c for c in cmds if c.get("command_id") == cid), None)
+        if row and row.get("status") not in ("accepted", "pending", "queued"):
+            if row["status"] == "applied":
+                return "applied", row
+            print(f"{body['type']}: {row['status']} {row.get('error_code')}")
+            return "failed", row
+    print(f"{body['type']}: no ack within {timeout_s:.0f}s")
+    return "timeout", None
+
+
+def stage_release(api: Api, dev_id: str, version: str, build_id: str) -> bool:
+    """True only after the device acked a stage of exactly this version and build."""
+    stage = {"type": "stage_app_update", "payload": {"version": version, "build_id": build_id}}
+    for attempt in range(STAGE_ATTEMPTS):
+        outcome, row = send_and_wait(api, dev_id, stage, 240)
+        if outcome == "applied":
+            return True
+        stale = outcome == "failed" and row and row.get("error_code") == "staged_candidate"
+        if not stale or attempt + 1 >= STAGE_ATTEMPTS:
+            return False
+        # A leftover staged candidate blocks the stage: clear it, and only go on if cleared.
+        cancelled, _ = send_and_wait(api, dev_id, {"type": "cancel_staged_update", "payload": {}}, 240)
+        if cancelled != "applied":
+            return False
+    return False
+
+
+def read_device(api: Api) -> dict | None:
+    try:
+        return raspberry(api)
+    except ApiError:
+        return None
+
+
+def is_running(device: dict | None, version: str, build_id: str) -> bool:
+    return bool(
+        device
+        and device.get("build_id") == build_id
+        and device.get("app_version") == version
+        and device.get("online")
+    )
 
 
 def build_package(out: Path) -> Path:
@@ -176,35 +257,48 @@ def cmd_release(api: Api, args: argparse.Namespace) -> int:
 
     device = raspberry(api)
     dev_id = device["id"]
-    if device.get("build_id") == build_id:
-        print(f"already running {build_id}")
+    if is_running(device, version, build_id):
+        print(f"already running {version} {build_id}")
         return 0
     api.call("POST", f"/admin/installations/{dev_id}/app/assign", {
         "desired_version": version, "desired_build_id": build_id,
         "channel": manifest["channel"], "track_latest": False, "auto_stage": True,
     })
-    stage = {"type": "stage_app_update", "payload": {"version": version, "build_id": build_id}}
-    row = send_and_wait(api, dev_id, stage, 240)
-    if row and row["status"] == "failed" and row.get("error_code") == "staged_candidate":
-        # A leftover staged candidate blocks a new stage: clear it only when needed.
-        send_and_wait(api, dev_id, {"type": "cancel_staged_update", "payload": {}}, 240)
-        send_and_wait(api, dev_id, stage, 240)
-    print("assigned and staged")
+    if not stage_release(api, dev_id, version, build_id):
+        print(f"FAILED: {version} {build_id} was not confirmed staged on the device; not applying.")
+        return 1
+    print("staged (confirmed by the device)")
     apply_body = {"type": "apply_app_update", "payload": {
         "version": version, "build_id": build_id, "content_sha256": digest}}
-    deadline = time.time() + args.wait_min * 60
-    last_apply = 0.0
-    while time.time() < deadline:
-        if time.time() - last_apply > 120:
-            api.call("POST", f"/admin/devices/{dev_id}/command", apply_body)
-            last_apply = time.time()
-        time.sleep(15)
-        device = raspberry(api)
-        if device.get("build_id") == build_id and device.get("online"):
+    deadline = now() + args.wait_min * 60
+    last_apply = -APPLY_RESEND_S
+    link_errors = 0
+    device = None
+    while now() < deadline:
+        if now() - last_apply >= APPLY_RESEND_S:
+            outcome, row = send_and_wait(api, dev_id, apply_body, 90)
+            last_apply = now()
+            if outcome == "failed" and row and row.get("error_code") in APPLY_FATAL:
+                print(f"FAILED: device refused the apply ({row['error_code']}).")
+                return 1
+        sleep(POLL_S)
+        seen = read_device(api)
+        if seen is None:
+            link_errors += 1
+            if link_errors >= LINK_ERRORS_MAX:
+                print("FAILED: control plane unreachable, the installed version cannot be confirmed.")
+                return 1
+            continue
+        link_errors = 0
+        device = seen
+        if is_running(device, version, build_id):
             print(f"installed: running {device['app_version']} {device['build_id']}")
             return 0
+    if device is None:
+        print("FAILED: the installed version could not be read before the deadline.")
+        return 1
     print(
-        "update accepted but not installed: the device is waiting for a safe state "
+        "update staged but not installed: the device is waiting for a safe state "
         f"(armed={device.get('armed')}, blackout={device.get('blackout')}). Nothing was forced."
     )
     return 2
@@ -214,10 +308,20 @@ def cmd_rollback(api: Api, args: argparse.Namespace) -> int:
     dev_id = raspberry(api)["id"]
     api.call("POST", f"/admin/installations/{dev_id}/app/rollback", {
         "desired_version": args.version, "desired_build_id": args.build_id, "channel": "stable"})
-    api.call("POST", f"/admin/devices/{dev_id}/command", {
-        "type": "rollback_app_update", "payload": {"version": args.version, "build_id": args.build_id}})
-    print("rollback requested")
-    return 0
+    outcome, _ = send_and_wait(api, dev_id, {
+        "type": "rollback_app_update",
+        "payload": {"version": args.version, "build_id": args.build_id}}, 240)
+    if outcome != "applied" and outcome != "timeout":
+        print("FAILED: rollback was not accepted by the device.")
+        return 1
+    deadline = now() + 600
+    while now() < deadline:
+        if is_running(read_device(api), args.version, args.build_id):
+            print(f"rolled back: running {args.version} {args.build_id}")
+            return 0
+        sleep(POLL_S)
+    print("FAILED: the rolled-back version was not confirmed running.")
+    return 1
 
 
 def main() -> int:
@@ -235,7 +339,11 @@ def main() -> int:
     rb.add_argument("--build-id", required=True)
     args = parser.parse_args()
     api = Api()
-    return {"status": cmd_status, "release": cmd_release, "rollback": cmd_rollback}[args.cmd](api, args)
+    try:
+        return {"status": cmd_status, "release": cmd_release, "rollback": cmd_rollback}[args.cmd](api, args)
+    except ApiError as exc:
+        print(f"FAILED: {exc}")
+        return 1
 
 
 if __name__ == "__main__":
